@@ -135,9 +135,19 @@ pub fn fetch(url: &str) -> Result<Fetched, String> {
             } else {
                 format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg")
             };
+            // O áudio do YouTube vem em MP4 fragmentado, que o player não lê: vira AAC puro.
+            let mut path = PathBuf::from(path.trim());
+            if matches!(path.extension().and_then(|e| e.to_str()), Some("m4a" | "mp4")) {
+                let ready = path.with_extension("aac");
+                if ready.exists() {
+                    path = ready
+                } else if let Some(converted) = crate::fmp4::to_adts(&path)? {
+                    path = converted
+                }
+            }
             Ok(Fetched {
                 cover: if cover.starts_with("https://") { cover } else { String::new() },
-                path: PathBuf::from(path.trim()),
+                path,
                 title: title.trim().into(),
                 artist: artist.trim().into(),
             })

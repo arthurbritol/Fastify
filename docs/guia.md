@@ -42,6 +42,10 @@ Ao tocar um link de vídeo ou faixa, o Fastify converte o áudio e toca na próp
 
 Depois de entrar, a barra lateral mostra Playlists, Álbuns, Artistas, Podcasts, Curtidas e Fila. **Abrir** mostra as faixas de uma lista (artistas mostram as músicas mais tocadas). **+ Fila** adiciona a faixa ao fim da fila do aparelho que está tocando, e o botão direito na faixa oferece **Adicionar à playlist**, **Copiar link** e **Copiar título e artista**. O Spotify só permite editar playlists que você criou ou colaborou. O Fastify adiciona ao fim da fila; reordenar ou remover itens da fila do Spotify não é possível pela API.
 
+### O que usa a conexão interna e o que usa a API pública
+
+Sem um Client ID próprio, o Fastify usa o Client ID público do librespot, cuja cota da API é dividida com outros apps e costuma estar esgotada. Por isso o que importa para ouvir música não depende dela: **Playlists, Curtidas, faixas de playlists e álbuns, tocar, pausar, próxima, anterior e o que está tocando** usam a conexão interna do Spotify. **Busca, Álbuns salvos, Artistas, Podcasts, Fila e adicionar a playlists** ainda usam a API pública e podem mostrar "Limite do Spotify. Tente de novo em N s".
+
 ## Letras
 
 A aba **Letras** busca a letra da faixa que está tocando. Para faixas do Spotify ele tenta primeiro a transcrição do próprio Spotify e depois o [LRCLIB](https://lrclib.net). Arquivos locais e links usam o LRCLIB, pelo artista e título.

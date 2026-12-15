@@ -1,5 +1,7 @@
 pub mod dsp;
+pub mod fmp4;
 pub mod link;
+pub mod session_reads;
 pub mod log;
 pub mod lyrics;
 pub mod spotify;
@@ -190,7 +192,11 @@ pub struct Audio {
 }
 pub fn decode(uri: &str) -> Result<Decoder<BufReader<File>>, String> {
     let f = File::open(uri).map_err(|_| "Arquivo indisponível. Confira o caminho.")?;
-    Decoder::new(BufReader::new(f)).map_err(|e| e.to_string())
+    // O Rodio entra em pânico com alguns MP4 que ele não entende; isso vira um erro comum.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Decoder::new(BufReader::new(f)))) {
+        Ok(r) => r.map_err(|e| format!("Formato de áudio não suportado ({e}).")),
+        Err(_) => Err("Formato de áudio não suportado.".into()),
+    }
 }
 impl Audio {
     pub fn play(t: &Track, volume: f32) -> Result<Self, String> {

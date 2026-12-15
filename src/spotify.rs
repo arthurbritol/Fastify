@@ -1,10 +1,11 @@
 //! Spotify Connect. All HTTP and OAuth work stays off the UI thread.
 use crate::Track;
-use librespot_connect::{ConnectConfig, Spirc};
+use librespot_connect::{ConnectConfig, LoadRequest, LoadRequestOptions, Spirc};
 use librespot_core::{
     authentication::Credentials,
     cache::Cache, config::DeviceType, config::SessionConfig,
     session::Session as Account,
+    SpotifyUri,
 };
 use librespot_oauth::OAuthClientBuilder;
 use librespot_playback::{
@@ -13,9 +14,10 @@ use librespot_playback::{
     decoder::AudioPacket,
     config::{AudioFormat, PlayerConfig},
     mixer::{softmixer::SoftMixer, Mixer, MixerConfig},
-    player::Player,
+    player::{Player, PlayerEvent},
 };
 use serde_json::{json, Value as V};
+use url::Url;
 use std::{
     sync::Arc,
     thread,
@@ -79,6 +81,8 @@ pub enum Reply {
     Changed,
     Queued,
     AddedToPlaylist,
+    /// Comando enviado ao player do Fastify; o estado volta pelos eventos.
+    Silent,
     LoggedOut,
     Lyrics(u64, Option<crate::lyrics::Lyrics>),
 }
@@ -95,6 +99,10 @@ pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
             expiry: Instant::now(),
             link: None,
             cache: Default::default(),
+            out: out.clone(),
+            ctx: ctx.clone(),
+            live: Default::default(),
+            own: String::new(),
         };
         for job in rx {
             // Um panic na thread não pode deixar a interface esperando para sempre.
@@ -188,7 +196,14 @@ struct Session {
     link: Option<Link>,
     /// Respostas de listas por caminho, para não repetir pedidos ao navegar.
     cache: std::collections::HashMap<String, (Instant, Vec<Track>, bool)>,
+    out: Sender<R<Reply>>,
+    ctx: eframe::egui::Context,
+    /// O que o player do Fastify está tocando, vindo dos eventos do librespot.
+    live: Live,
+    /// ID do dispositivo Spotify Connect do Fastify.
+    own: String,
 }
+type Live = Arc<std::sync::Mutex<Option<(Track, u64, bool, Instant)>>>;
 fn string(v: &V) -> String {
     v.as_str().unwrap_or("").into()
 }
@@ -267,6 +282,7 @@ impl Session {
             Credentials::with_access_token(oauth.access_token)
         };
         let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+        let (out, ctx, live) = (self.out.clone(), self.ctx.clone(), self.live.clone());
         let (account, spirc) = rt
             .block_on(async {
                 // Session::new exige um runtime tokio ativo.
@@ -280,6 +296,33 @@ impl Session {
                     mixer.get_soft_volume(),
                     move || Box::new(FxSink(backend(None, AudioFormat::default()), crate::dsp::Eq::new(44100, 2))),
                 );
+                // O estado de reprodução vem dos eventos do player, sem consultar a Web API.
+                let mut events = player.get_player_event_channel();
+                {
+                    let (acct, out, ctx, live) = (account.clone(), out.clone(), ctx.clone(), live.clone());
+                    tokio::spawn(async move {
+                        let mut current: Option<(SpotifyUri, Track)> = None;
+                        while let Some(ev) = events.recv().await {
+                            let (uri, pos, playing) = match ev {
+                                PlayerEvent::Playing { track_id, position_ms, .. } => (track_id, position_ms, true),
+                                PlayerEvent::Paused { track_id, position_ms, .. } => (track_id, position_ms, false),
+                                _ => continue,
+                            };
+                            if current.as_ref().is_none_or(|(u, _)| *u != uri) {
+                                match crate::session_reads::now(&acct, &uri).await {
+                                    Some(t) => current = Some((uri.clone(), t)),
+                                    None => continue,
+                                }
+                            }
+                            let Some((_, t)) = current.clone() else { continue };
+                            *live.lock().unwrap() = Some((t.clone(), pos as u64, playing, Instant::now()));
+                            if out.send(Ok(Reply::State(Some((t, pos as u64, playing))))).is_err() {
+                                break;
+                            }
+                            ctx.request_repaint()
+                        }
+                    });
+                }
                 let connect = ConnectConfig {
                     name: "Fastify".into(),
                     device_type: DeviceType::Computer,
@@ -308,6 +351,8 @@ impl Session {
             })?;
         crate::log::line("spirc: dispositivo registrado");
         let device = account.device_id().to_owned();
+        self.own = device.clone();
+        *self.live.lock().unwrap() = None;
         self.link = Some(Link { rt, account, spirc });
         if resume {
             self.access.clear();
@@ -377,8 +422,79 @@ impl Session {
         self.expiry = Instant::now() + token.expires_in.saturating_sub(Duration::from_secs(60));
         Ok(())
     }
+    /// Playlists e álbuns pela sessão, sem a cota da Web API. `None`: caminho não coberto.
+    fn session_browse(&self, path: &str) -> Option<R<(Vec<Track>, bool)>> {
+        let link = self.link.as_ref()?;
+        let url = Url::parse(&format!("http://x/{path}")).ok()?;
+        let get = |k: &str, d: usize| {
+            url.query_pairs().find(|(a, _)| a == k).and_then(|(_, v)| v.parse().ok()).unwrap_or(d)
+        };
+        let (limit, offset) = (get("limit", 10), get("offset", 0));
+        let segs: Vec<&str> = url.path_segments()?.collect();
+        let account = &link.account;
+        Some(match segs.as_slice() {
+            ["me", "tracks"] => link.rt.block_on(crate::session_reads::liked(account, offset, limit)),
+            ["me", "playlists"] => link.rt.block_on(crate::session_reads::playlists(account, offset, limit)),
+            ["playlists", id, "items"] => {
+                link.rt.block_on(crate::session_reads::playlist_items(account, id, offset, limit))
+            }
+            ["albums", id, "tracks"] => {
+                link.rt.block_on(crate::session_reads::album_tracks(account, id, offset, limit))
+            }
+            _ => return None,
+        })
+    }
+    /// Comandos para o dispositivo do próprio Fastify, direto no Spirc.
+    fn ours(&self, device: &str) -> Option<&Link> {
+        self.link.as_ref().filter(|_| device.is_empty() || device == self.own)
+    }
     fn process(&mut self, job: Job) -> R<Reply> {
         use Job::*;
+        if let Browse(key, path) = &job {
+            if let Some(res) = self.session_browse(path) {
+                match res {
+                    Ok((list, next)) => return Ok(Reply::List(*key, list, next)),
+                    Err(e) => crate::log::line(&format!("sessão {path}: {e}; usando a Web API")),
+                }
+            }
+        }
+        match &job {
+            Status => {
+                let live = self.live.lock().unwrap().clone();
+                if let Some((t, pos, playing, at)) = live {
+                    let pos = if playing { pos + at.elapsed().as_millis() as u64 } else { pos };
+                    let pos = if t.ms > 0 { pos.min(t.ms) } else { pos };
+                    return Ok(Reply::State(Some((t, pos, playing))));
+                }
+            }
+            Control(path, device) => {
+                if let Some(link) = self.ours(device) {
+                    let done = match path.as_str() {
+                        "pause" => link.spirc.pause(),
+                        "play" => link.spirc.play(),
+                        "next" => link.spirc.next(),
+                        "previous" => link.spirc.prev(),
+                        _ => Ok(()),
+                    };
+                    done.map_err(|e| format!("Falha ao controlar o Fastify: {e}"))?;
+                    return Ok(Reply::Silent);
+                }
+            }
+            Play(t, device, uris) => {
+                if let Some(link) = self.ours(device) {
+                    let options = LoadRequestOptions { start_playing: true, ..Default::default() };
+                    let request = if t.context() {
+                        LoadRequest::from_context_uri(t.uri.clone(), options)
+                    } else {
+                        LoadRequest::from_tracks(uris.clone(), options)
+                    };
+                    let _ = link.spirc.activate();
+                    link.spirc.load(request).map_err(|e| format!("Falha ao iniciar a reprodução: {e}"))?;
+                    return Ok(Reply::Silent);
+                }
+            }
+            _ => (),
+        }
         match job {
             Videos(key, q, api_key) => {
                 let v: V = self

@@ -618,6 +618,7 @@ impl App {
                     self.navigate(HOME, 0)
                 }
                 Ok(Reply::List(PLAYLISTS_KEY, tracks, _)) => self.my_playlists = tracks,
+                Ok(Reply::Silent) => self.status.clear(),
                 Ok(Reply::Queued) => self.status = "Adicionada à fila.".into(),
                 Ok(Reply::AddedToPlaylist) => self.status = "Adicionada à playlist.".into(),
                 Ok(Reply::List(k, mut tracks, next)) => {
