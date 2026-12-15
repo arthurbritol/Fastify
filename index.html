@@ -405,6 +405,479 @@
         padding: 12px 0;
       }
     }
+    body.live {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      --side: 214px;
+      --bar: 104px;
+      --top: 76px;
+      --base: var(--bg, #101017);
+      --line: color-mix(in srgb, currentColor 12%, transparent);
+      font-size: 15px;
+    }
+    .live header {
+      height: var(--top);
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: nowrap;
+    }
+    .live strong {
+      width: calc(var(--side) - 20px);
+      flex: none;
+      font-size: 25px;
+    }
+    .live header nav {
+      margin-left: auto;
+      flex-wrap: nowrap;
+    }
+    .live header label {
+      font-size: 0;
+    }
+    .live select {
+      font-size: 14px;
+    }
+    .live #search {
+      max-width: 540px;
+      flex-wrap: nowrap;
+      border-radius: 32px;
+      background: var(--p);
+      padding: 3px 5px 3px 15px;
+      align-items: center;
+    }
+    .live #search:focus-within {
+      outline: 1px solid var(--a);
+    }
+    .live #search input {
+      padding: 10px 4px;
+      background: transparent;
+      outline: none;
+    }
+    .live #search button {
+      border-radius: 25px;
+      padding: 10px 18px;
+      font-size: 14px;
+    }
+    .live #search:before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      box-sizing: border-box;
+      opacity: 0.75;
+    }
+    .live #search:after {
+      content: "";
+      width: 8px;
+      height: 2px;
+      background: currentColor;
+      position: absolute;
+      transform: translate(13px, 8px) rotate(45deg);
+      opacity: 0.75;
+    }
+    .live #rail {
+      position: fixed;
+      inset: var(--top) auto var(--bar) 0;
+      width: var(--side);
+      padding: 26px 15px;
+      border-right: 1px solid var(--line);
+      overflow: auto;
+    }
+    .live #rail nav {
+      display: grid;
+      gap: 5px;
+      margin-bottom: 8px;
+      grid-template-columns: 1fr;
+    }
+    .live #rail button {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      background: transparent;
+      padding: 12px;
+      gap: 12px;
+      font-weight: 600;
+    }
+    .live #rail button.selected {
+      background: var(--p);
+      color: var(--a);
+    }
+    .live #rail svg {
+      width: 19px;
+      height: 19px;
+    }
+    .live #rail small {
+      display: block;
+      padding: 5px 12px 16px;
+      font-size: 11px;
+      letter-spacing: 1.8px;
+      opacity: 0.85;
+    }
+    .live #rail .hint {
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 22px 10px;
+      border-top: 1px solid var(--line);
+      padding-top: 20px;
+    }
+    .live #panel {
+      position: fixed;
+      inset: var(--top) 0 var(--bar) var(--side);
+      overflow: auto;
+      padding: 24px 30px;
+      background: linear-gradient(
+        170deg,
+        color-mix(in srgb, var(--a) 10%, var(--base)),
+        var(--base) 245px
+      );
+    }
+    .live #heading {
+      font-size: 32px;
+      letter-spacing: -1px;
+      margin: 10px 0 22px;
+    }
+    .live #library {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      counter-reset: number;
+    }
+    .live .card,
+    .live #library > .row {
+      background: none;
+      display: flex;
+      align-items: center;
+      padding: 9px 10px;
+      gap: 10px;
+      border-radius: 8px;
+      min-height: 66px;
+      counter-increment: number;
+    }
+    .live .card:hover,
+    .live #library > .row:hover,
+    .live .card.now {
+      background: var(--p);
+    }
+    .live .card.now .row,
+    .live .card.now:before {
+      color: var(--a);
+    }
+    .live .card:before,
+    .live #library > .row:before {
+      content: counter(number);
+      min-width: 24px;
+      text-align: center;
+      opacity: 0.65;
+      font-size: 14px;
+    }
+    .live .card.now:before {
+      content: "♫";
+      opacity: 1;
+    }
+    .live .card .row,
+    .live .card > a {
+      min-width: 0;
+      flex: 1;
+      background: transparent;
+      padding: 0;
+      box-shadow: none;
+    }
+    .live .card .row span,
+    .live #library > .row span {
+      font-weight: 600;
+    }
+    .live .row em {
+      font-weight: 400;
+      font-style: normal;
+    }
+    .live .row img,
+    .live .sleeve {
+      width: 46px;
+      height: 46px;
+      flex: none;
+      border-radius: 6px;
+    }
+    .live .sleeve {
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 70% 80%, var(--b), transparent 65%),
+        linear-gradient(145deg, var(--a), #382c60);
+    }
+    .live .sleeve:before {
+      content: "";
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        #151420 8%,
+        var(--a) 10% 27%,
+        #181524 29% 52%,
+        #393445 53% 57%,
+        #17151f 58%
+      );
+    }
+    .live .card:nth-child(3n + 2) .sleeve {
+      filter: hue-rotate(86deg);
+    }
+    .live .card:nth-child(3n + 3) .sleeve {
+      filter: hue-rotate(189deg);
+    }
+    .live .card nav {
+      gap: 10px;
+      margin-left: auto;
+    }
+    .live .card small {
+      font-weight: 400;
+      max-width: 155px;
+      text-align: right;
+    }
+    .live .card button:not(.row) {
+      padding: 9px 12px;
+      border-radius: 30px;
+      background: transparent;
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .live .card button:last-child:not(.row) {
+      color: var(--a);
+    }
+    .live #hybrid {
+      display: block;
+    }
+    .live details {
+      margin: 0 0 15px;
+      font-size: 14px;
+    }
+    .live main:has(#current) {
+      position: fixed;
+      inset: auto auto 0 0;
+      width: 30%;
+      height: var(--bar);
+      padding: 12px 0 12px 20px;
+      grid-template-columns: 64px 1fr;
+      gap: 13px;
+      border-radius: 0;
+      border-top: 1px solid var(--line);
+      z-index: 3;
+    }
+    .live main #art {
+      height: 64px;
+      width: 64px;
+      margin: 0;
+      border-radius: 7px;
+    }
+    .live main #art img {
+      height: 64px;
+    }
+    .live #current h1,
+    .live #current p {
+      margin: 4px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0;
+      font-size: 16px;
+      line-height: 1.3;
+    }
+    .live #current p,
+    .live #link {
+      font-size: 12px;
+    }
+    .live #mode {
+      font-size: 10px;
+      letter-spacing: 1px;
+    }
+    .live #current:has(a:not([hidden])) #mode {
+      display: none;
+    }
+    .live footer {
+      position: fixed;
+      inset: auto 0 0;
+      height: var(--bar);
+      border-top: 1px solid var(--line);
+      background: var(--p);
+      padding: 0;
+      display: grid;
+      grid-template-columns: 30% 44% 26%;
+      grid-template-rows: 60px 34px;
+      gap: 0;
+      z-index: 2;
+    }
+    .live #transport,
+    .live #timeline,
+    .live #sound {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .live #transport {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: end;
+    }
+    .live #timeline {
+      grid-column: 2;
+      grid-row: 2;
+      font-size: 12px;
+    }
+    .live #sound {
+      grid-column: 3;
+      grid-row: 1/3;
+    }
+    .live #play {
+      width: 46px;
+      height: 46px;
+    }
+    .live #seek {
+      width: 100%;
+    }
+    .live #summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px 14px;
+      border-bottom: 1px solid var(--line);
+      letter-spacing: 1.5px;
+      font-size: 11px;
+      opacity: 0.68;
+    }
+    .live #msg {
+      color: var(--a);
+    }
+    .live #rail #options {
+      font-size: 14px;
+    }
+    @media (max-width: 900px) {
+      body.live {
+        --side: 175px;
+      }
+      .live #panel {
+        padding: 16px;
+      }
+      .live .card small {
+        max-width: 110px;
+      }
+      .live #rail {
+        padding: 20px 6px;
+      }
+      .live .card nav {
+        gap: 4px;
+      }
+    }
+    @media (max-width: 760px) {
+      body.live {
+        --bar: 160px;
+        --top: 116px;
+        --side: 0px;
+      }
+      .live header {
+        padding: 8px 14px;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .live header strong {
+        width: auto;
+      }
+      .live #search {
+        order: 3;
+        flex-basis: 100%;
+        max-width: none;
+      }
+      .live #rail {
+        width: 100%;
+        height: 59px;
+        display: flex;
+        overflow: auto;
+        white-space: nowrap;
+        padding: 4px 8px;
+      }
+      .live #rail small,
+      .live .hint,
+      .live #sound,
+      .live .card:before,
+      .live #summary {
+        display: none;
+      }
+      .live #rail nav {
+        display: flex;
+        flex-wrap: nowrap;
+        margin: 0;
+      }
+      .live #panel {
+        top: 175px;
+      }
+      .live .card {
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .live .card nav {
+        width: 100%;
+      }
+      .live main:has(#current) {
+        width: 100%;
+        height: 75px;
+        bottom: 85px;
+        display: grid;
+        grid-template-columns: 50px 1fr;
+        padding: 6px 14px;
+      }
+      .live main #art,
+      .live main #art img {
+        width: 50px;
+        height: 50px;
+      }
+      .live footer {
+        height: 85px;
+        grid-template-columns: 5% 90% 5%;
+        grid-template-rows: 48px 32px;
+        border: none;
+      }
+      .live #heading {
+        font-size: 24px;
+      }
+    }
+
+    @media (min-width: 761px) {
+      .live #library.grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+        gap: 14px;
+      }
+      .live .grid .card {
+        display: block;
+        padding: 12px;
+        background: var(--p);
+      }
+      .live .grid .card:before,
+      .live #panel:has(.grid) #summary {
+        display: none;
+      }
+      .live .grid .row {
+        display: grid;
+        grid-template-columns: 100%;
+        width: 100%;
+      }
+      .live .grid .row img,
+      .live .grid .sleeve {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1;
+        object-fit: contain;
+      }
+      .live .grid .sleeve:before {
+        width: 70%;
+        height: auto;
+        aspect-ratio: 1;
+      }
+      .live .grid button:last-child {
+        width: 100%;
+        margin-top: 12px;
+      }
+    }
   </style>
   <header>
     <strong><i>╽╿╽</i> Fastify</strong>
@@ -457,20 +930,32 @@
     </article>
   </main>
   <p id="msg" role="status"></p>
+  <aside id="rail" hidden>
+    <small>SUA BIBLIOTECA</small>
+    <nav id="extra"><button id="options">Links e ajustes</button></nav>
+    <p class="hint" id="hint">Ctrl + K　Buscar<br />Espaço　Tocar / pausar</p>
+  </aside>
   <section id="panel" hidden>
     <footer>
-      <button id="prev" aria-label="Anterior"></button
-      ><button class="hot" id="play" aria-label="Tocar ou pausar"></button
-      ><button id="next" aria-label="Próxima"></button
-      ><span id="time">0:00</span
-      ><input
-        id="seek"
-        type="range"
-        value="0"
-        max="1000"
-        aria-label="Posição"
-      /><span id="end">0:00</span> ♫
-      <input id="vol" type="range" value="55" aria-label="Volume" />
+      <div id="transport">
+        <button id="prev" aria-label="Anterior"></button
+        ><button class="hot" id="play" aria-label="Tocar ou pausar"></button
+        ><button id="next" aria-label="Próxima"></button>
+      </div>
+      <div id="timeline">
+        <span id="time">0:00</span
+        ><input
+          id="seek"
+          type="range"
+          value="0"
+          max="1000"
+          aria-label="Posição"
+        /><span id="end">0:00</span>
+      </div>
+      <div id="sound">
+        Volume
+        <input id="vol" type="range" value="55" aria-label="Volume" />
+      </div>
     </footer>
     <nav id="tabs">
       <button id="lists">Playlists</button><button id="liked">Curtidas</button>
@@ -524,6 +1009,7 @@
       </aside>
     </div>
     <h2 id="heading"></h2>
+    <div id="summary"><span>#　 TÍTULO</span><span>OPÇÕES</span></div>
     <div id="library"></div>
     <button id="back" hidden>Anterior</button>
     <button id="more" hidden>Próxima página</button>
@@ -553,6 +1039,88 @@
     $("client").value = localStorage.client || "";
     function openPlayer(label) {
       $("setup").hidden = true;
+      document.body.classList.add("live");
+      const rail = $("rail"),
+        tabs = $("tabs"),
+        hybrid = $("hybrid");
+      rail.hidden = false;
+      document
+        .querySelector("header")
+        .insertBefore($("search"), document.querySelector("header nav"));
+      rail.insertBefore(tabs, $("extra"));
+      const upcoming = document.createElement("button");
+      upcoming.id = "upcoming";
+      upcoming.textContent = "Fila";
+      tabs.append(upcoming);
+      upcoming.onclick = () =>
+        run(async () => {
+          view("upcoming");
+          const v = ++version;
+          $("heading").textContent = "Fila de reprodução";
+          $("library").replaceChildren();
+          $("more").hidden = $("back").hidden = true;
+          message("Consultando fila…");
+          const result = await api("me/player/queue");
+          if (v !== version) return;
+          const tracks = [result.currently_playing, ...(result.queue || [])]
+            .filter((x) => x?.uri?.startsWith("spotify:track:"))
+            .slice(0, 20);
+          for (const t of tracks) card(t, tracks);
+          message(tracks.length ? "" : "Sem faixas na fila do Spotify.");
+        });
+      const nav = hybrid.querySelector("nav");
+      rail.insertBefore(nav, $("extra"));
+      const details = hybrid.querySelector("details");
+      details.hidden = true;
+      const isDemo = label.includes("DEMONSTRAÇÃO");
+      if (isDemo) {
+        upcoming.hidden = true;
+        nav.hidden = true;
+        $("options").hidden = true;
+        $("hint").textContent =
+          "Demonstração • Pesquise Órbita, Maré baixa ou Luz de abril.";
+        const all = document.createElement("button");
+        all.textContent = "Todas as faixas";
+        all.onclick = () => {
+          const f = $("search").elements[0];
+          f.value = "";
+          f.oninput();
+        };
+        tabs.append(all);
+      }
+      $("options").onclick = () => {
+        details.hidden = !details.hidden;
+        details.open = !details.hidden;
+        if (details.open) $("panel").scrollTop = 0;
+      };
+      $("panel").insertBefore($("msg"), hybrid);
+      const icons = {
+        upcoming: "M3 5h18M3 11h18M3 17h11M18 15v5l4-2.5z",
+        lists: "M4 6h16M4 12h10M4 18h8M17 11v8l5-4z",
+        liked: "M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z",
+        mix: "M4 4v16M9 4v16M14 5l6 14",
+        import: "M12 5v14M5 12h14",
+        options: "M4 8h16M4 16h16M9 5v6M15 13v6",
+      };
+      $("import").textContent = "Arquivos locais";
+      for (const [id, d] of Object.entries(icons)) {
+        $(id).insertAdjacentHTML(
+          "afterbegin",
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+            d +
+            '"/></svg>',
+        );
+      }
+      if (!S.refresh && !isDemo) {
+        const field = $("search").elements[0];
+        field.placeholder = "Pesquisar na minha lista";
+        field.required = false;
+        field.oninput = () => showMix(0, field.value);
+        $("search").onsubmit = (e) => {
+          e.preventDefault();
+          field.oninput();
+        };
+      }
       for (const id of ["current", "panel", "out"]) $(id).hidden = false;
       $("mode").textContent = label;
     }
@@ -879,14 +1447,16 @@
       }
       $("mode").textContent = "SPOTIFY PREMIUM";
       const playable = tracks.filter((t) => !blocked(t));
+      const index = playable.indexOf(x);
+      const start = Math.max(0, index - 10);
       try {
         await api(
           "me/player/play?device_id=" + encodeURIComponent(device),
           playlist
             ? { context_uri: x.uri }
             : {
-                uris: playable.map((t) => t.uri),
-                offset: { position: playable.indexOf(x) },
+                uris: playable.slice(start, start + 50).map((t) => t.uri),
+                offset: { position: index - start },
               },
         );
         message("");
@@ -898,6 +1468,9 @@
     function card(x, tracks, inMix = false) {
       const n = document.createElement("div");
       n.className = "card";
+      n.dataset.uri = x.uri;
+      if (x.uri && state?.track_window.current_track.uri === x.uri)
+        n.classList.add("now");
       if (x.web) external(n, x.name, x.uri);
       else
         row(
@@ -927,7 +1500,18 @@
       else button(tools, "+ Lista", () => add(x));
       $("library").append(n);
     }
-    function showMix(offset = 0) {
+    function view(id) {
+      for (const b of $("rail").querySelectorAll("button"))
+        b.classList.toggle("selected", b.id === id);
+      $("closeAlt").click();
+      $("panel").scrollTop = 0;
+      $("library").classList.remove("grid");
+    }
+    function showMix(offset = 0, query = "") {
+      view("mix");
+      const items = mix.filter((x) =>
+        queryFor(x).toLowerCase().includes(query.trim().toLowerCase()),
+      );
       version++;
       $("heading").textContent = "Minha lista";
       $("back").hidden = $("more").hidden = true;
@@ -935,15 +1519,15 @@
       const tracks = mix.filter((t) => !t.web && !t.file);
       offset = Math.min(
         offset,
-        Math.max(0, Math.floor((mix.length - 1) / 20) * 20),
+        Math.max(0, Math.floor((items.length - 1) / 20) * 20),
       );
-      mix.slice(offset, offset + 20).forEach((x) => card(x, tracks, true));
+      items.slice(offset, offset + 20).forEach((x) => card(x, tracks, true));
       $("back").hidden = !offset;
-      $("more").hidden = offset + 20 >= mix.length;
-      $("back").onclick = () => showMix(offset - 20);
-      $("more").onclick = () => showMix(offset + 20);
+      $("more").hidden = offset + 20 >= items.length;
+      $("back").onclick = () => showMix(offset - 20, query);
+      $("more").onclick = () => showMix(offset + 20, query);
       message(
-        mix.length ? "" : "Adicione músicas, arquivos ou links para começar.",
+        items.length ? "" : "Adicione músicas, arquivos ou links para começar.",
       );
     }
     $("mix").onclick = () => showMix();
@@ -996,13 +1580,20 @@
         label = document.createElement("span"),
         sub = document.createElement("em");
       btn.className = "row";
-      const src = (track.album || track).images?.at(-1)?.url;
+      const images = (track.album || track).images;
+      const src = track.uri?.startsWith("spotify:playlist:")
+        ? images?.findLast((i) => i.width >= 150)?.url || images?.[0]?.url
+        : images?.at(-1)?.url;
       if (src) {
         const img = new Image();
         img.loading = "lazy";
         img.src = src;
         img.alt = "";
         btn.append(img);
+      } else {
+        const sleeve = document.createElement("span");
+        sleeve.className = "sleeve";
+        btn.append(sleeve);
       }
       label.textContent = track.name;
       sub.textContent =
@@ -1015,6 +1606,13 @@
       parent.append(btn);
     }
     async function load(kind, q = "", offset = 0) {
+      view(
+        kind === "Playlists" || kind === "Faixas"
+          ? "lists"
+          : kind === "Curtidas"
+            ? "liked"
+            : "",
+      );
       const v = ++version;
       $("back").hidden = $("more").hidden = true;
       message("Carregando…");
@@ -1029,6 +1627,7 @@
       const result = await api(path + "limit=10&offset=" + offset);
       if (v !== version) return;
       const page = result.tracks || result;
+      $("library").classList.toggle("grid", kind === "Playlists");
       $("library").replaceChildren();
       $("heading").textContent =
         kind + (q && kind !== "Faixas" ? " • " + q : "");
@@ -1079,6 +1678,13 @@
       $("seek").value = (1000 * pos) / state.duration || 0;
     }
     let timer;
+    document.addEventListener("visibilitychange", () => {
+      clearInterval(timer);
+      if (!document.hidden && state && !state.paused) {
+        tick();
+        timer = setInterval(tick, 500);
+      }
+    });
     function update(s) {
       clearInterval(timer);
       state = s;
@@ -1086,6 +1692,8 @@
       if (!s) return;
       stamp = performance.now();
       const x = s.track_window.current_track;
+      for (const el of document.querySelectorAll(".card[data-uri]"))
+        el.classList.toggle("now", el.dataset.uri === x.uri);
       $("titleText").textContent = x.name;
       $("artist").textContent = x.artists.map((a) => a.name).join(", ");
       $("end").textContent = clock(s.duration);
@@ -1107,7 +1715,7 @@
         }
       }
       tick();
-      if (!s.paused) timer = setInterval(tick, 500);
+      if (!s.paused && !document.hidden) timer = setInterval(tick, 500);
     }
     for (const [id, method] of Object.entries({
       play: "togglePlay",
@@ -1217,9 +1825,8 @@
       await load("Playlists");
     });
     document.addEventListener("keydown", (e) => {
-      if (e.target.matches("button,input,select,textarea,a") || e.repeat)
-        return;
-      if (e.code === "Space" && state) {
+      if (e.target.matches("input,select,textarea") || e.repeat) return;
+      if (e.code === "Space" && state && !e.target.matches("button,a")) {
         e.preventDefault();
         $("play").click();
       }

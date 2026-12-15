@@ -7,7 +7,7 @@ with sync_playwright() as pw:
  p.evaluate("sessionStorage.refresh='test'")
  p.route('https://accounts.spotify.com/api/token',lambda r:r.fulfill(json={'access_token':'fake','expires_in':3600}))
  p.route('https://sdk.scdn.co/**',lambda r:r.fulfill(content_type='application/javascript',body="""window.Spotify={Player:class {addListener(k,f){this[k]=f} connect(){this.ready({device_id:'mock'});return true} activateElement(){}}};onSpotifyWebPlaybackSDKReady()"""))
- tracks=[dict(name=name,uri='spotify:track:'+str(i),id=str(i),artists=[dict(name=artist)],is_playable=i!=2,restrictions={'reason':'market'} if i==2 else {}) for i,(name,artist) in enumerate([('Maré baixa','Lia do Vale'),('Maré alta','Clube Lunar'),('Maré • Ao vivo','Brisa Sul'),('Entre marés','Rosa Azul')])]
+ tracks=[dict(name=name,uri='spotify:track:'+str(i),id=str(i),artists=[dict(name=artist)],is_playable=i!=2,restrictions={'reason':'market'} if i==2 else {}) for i,(name,artist) in enumerate([('Maré baixa','Lia do Vale'),('Maré alta','Clube Lunar'),('Maré • Ao vivo','Brisa Sul'),('Entre marés','Rosa Azul'),('Maré de verão','Ilha Norte'),('Maré cheia','Luar'),('Maré mansa','Duo Horizonte')])]
  p.route('https://api.spotify.com/**',lambda r:r.fulfill(json={'tracks':{'items':tracks}} if 'search?' in r.request.url else {'items':[]}))
  p.reload()
  p.wait_for_selector('#search input')
@@ -23,4 +23,7 @@ with sync_playwright() as pw:
  p.click('.card:nth-child(3) .row')
  p.wait_for_selector('#spots button')
  p.screenshot(path='versoes.png',full_page=True)
+ p.click("#mix")
+ assert p.locator("#titleText").inner_text()=="Maré baixa"
+ assert p.locator("#play").is_visible()
  b.close()

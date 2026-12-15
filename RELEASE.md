@@ -2,7 +2,7 @@
 
 Baixe **Fastify.exe**. A biblioteca abre diretamente. Selecione **Ouvir demonstração** para pesquisar e tocar três faixas locais sem login. Para iniciar o player nativo de MP3 e WAV, use `Fastify.exe --local`.
 
-- Busca e reprodução na mesma tela. Veja as capturas com dados simulados em busca.png, tocando.png e versoes.png.
+- Barra de pesquisa no topo, biblioteca lateral, playlists em grade, fila do Spotify e controles fixos. Veja busca.png, tocando.png e versoes.png com dados simulados.
 - O mecanismo do Spotify só é carregado ao solicitar reprodução. A paginação limita os elementos mantidos na tela.
 - Spotify Premium, Client ID próprio e WebView2 necessários para streaming. A reprodução protegida com uma conta real permanece em validação.
 
