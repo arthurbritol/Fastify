@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" width="82" alt="Fastify"></p>
 <h1 align="center">Fastify</h1>
-<p align="center"><strong>Suas músicas no Windows, em uma janela nativa.</strong><br>Player local e controle remoto do Spotify Connect em Rust.</p>
+<p align="center"><strong>Suas músicas no Windows, em uma janela nativa.</strong><br>Player local e Spotify Connect em Rust.</p>
 <p align="center"><a href="https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe"><strong>Baixar Fastify.exe</strong></a> · <a href="docs/guia.md">Guia</a> · <a href="https://github.com/arthurbritol/Fastify/releases">Versões</a> · <a href="CONTRIBUTING.md">Contribuir</a></p>
 <p align="center"><img alt="Rust" src="https://img.shields.io/badge/Rust-egui-BC9CFF"> <img alt="Windows" src="https://img.shields.io/badge/Windows-x64-323248"> <a href="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml"><img src="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml/badge.svg" alt="Compilação e testes"></a></p>
 
@@ -10,7 +10,7 @@ O Fastify 1.0 usa egui e wgpu para desenhar a interface, Rodio para tocar áudio
 
 ## Antes de atualizar
 
-**O áudio do Spotify toca no dispositivo selecionado no Spotify Connect.** A versão 1.0 controla um aparelho com o Spotify ativo, como um celular ou alto-falante compatível. Para escutar pelo próprio PC, é necessário outro cliente Spotify ativo nele. A reprodução de arquivos locais funciona diretamente no Fastify sem conta.
+**O Fastify toca o áudio do Spotify neste computador.** Ele se registra como um dispositivo Spotify Connect chamado Fastify e também controla outros aparelhos com o Spotify aberto. A reprodução de arquivos locais funciona diretamente no Fastify sem conta.
 
 A biblioteca começa vazia. Adicione os arquivos originais novamente. Os dados do perfil WebView2 continuam no computador e podem ser acessados pela [versão 0.5.0](https://github.com/arthurbritol/Fastify/releases/tag/v0.5.0), que usa o Web Playback SDK.
 
@@ -26,15 +26,15 @@ A biblioteca começa vazia. Adicione os arquivos originais novamente. Os dados d
 | Tocar e pausar | Pressione Espaço fora dos campos de texto |
 | Trocar de tema | Selecione Violeta, Mar ou Sol ao lado da busca |
 | Ver a sequência | Abra **Fila** durante a reprodução |
-| Conectar o Spotify | Use **Spotify Connect**, informe o Client ID e autorize no navegador |
+| Conectar o Spotify | Use **Spotify Connect** e entre com a sua conta no navegador |
 | Encontrar outra versão | Abra **Versões** para pesquisar por título e artista |
 | Guardar links | Abra **Links** e cole uma URL do YouTube ou SoundCloud |
 
 ## Spotify Connect
 
-É necessário Spotify Premium, acesso ao painel de desenvolvedor e um dispositivo ativo. Em **Redirect URIs**, cadastre `http://127.0.0.1:43821/callback`. Use somente o Client ID. [Veja a configuração completa](docs/guia.md#spotify-connect).
+É necessário Spotify Premium. O login abre o navegador, como em qualquer app do Spotify, e não exige Client ID nem painel de desenvolvedor. [Veja a configuração completa](docs/guia.md#spotify-connect).
 
-O aplicativo usa OAuth com PKCE. A sessão fica em memória até sair ou fechar o programa. A integração com conta real ainda precisa de validação. Restrições regionais e permissões do Spotify continuam valendo.
+O Fastify usa a biblioteca librespot e o Client ID público dela, não oficial do Spotify. A sessão fica em memória até sair ou fechar o programa. A integração com conta real ainda precisa de validação. Restrições regionais e permissões do Spotify continuam valendo.
 
 ## Testes e desempenho
 
