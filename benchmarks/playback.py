@@ -88,6 +88,27 @@ if '--instrumented' in sys.argv:
             time.sleep(.2)
         print("Instrumented ready",read_title())
         measure("idle",10)
+        # Send a key only to the test application's own WebView window.
+        win=ctypes.windll.user32
+        @ctypes.WINFUNCTYPE(ctypes.c_bool,ctypes.c_void_p,ctypes.c_void_p)
+        def send_key(handle,unused):
+            h=ctypes.c_void_p(handle)
+            buf=ctypes.create_unicode_buffer(256)
+            win.GetClassNameW(h,buf,256)
+            print('WebView child',buf.value)
+            if 'Chrome_RenderWidgetHostHWND' in buf.value:
+                win.PostMessageW(h,256,65,0x001e0001)
+                win.PostMessageW(h,257,65,0xc01e0001)
+            return True
+        @ctypes.WINFUNCTYPE(ctypes.c_bool,ctypes.c_void_p,ctypes.c_void_p)
+        def find_window(handle,unused):
+            h=ctypes.c_void_p(handle)
+            pid=ctypes.c_ulong()
+            win.GetWindowThreadProcessId(h,ctypes.byref(pid))
+            if pid.value==app.pid:
+                win.EnumChildWindows(h,send_key,0)
+            return True
+        win.EnumWindows(find_window,0)
         for _ in range(55):
             if read_title()['position']>.1:break
             time.sleep(.2)
