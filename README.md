@@ -1,75 +1,47 @@
-<p align="center">
-  <img src="docs/logo.svg" alt="Fastify" width="88" height="88">
-</p>
-
+<p align="center"><img src="docs/logo.svg" width="82" alt="Fastify"></p>
 <h1 align="center">Fastify</h1>
+<p align="center"><strong>Suas músicas no Windows, em uma janela nativa.</strong><br>Player local e controle remoto do Spotify Connect em Rust.</p>
+<p align="center"><a href="https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe"><strong>Baixar Fastify.exe</strong></a> · <a href="docs/guia.md">Guia</a> · <a href="https://github.com/arthurbritol/Fastify/releases">Versões</a> · <a href="CONTRIBUTING.md">Contribuir</a></p>
+<p align="center"><img alt="Rust" src="https://img.shields.io/badge/Rust-egui-BC9CFF"> <img alt="Windows" src="https://img.shields.io/badge/Windows-x64-323248"> <a href="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml"><img src="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml/badge.svg" alt="Compilação e testes"></a></p>
 
-<p align="center"><strong>Busque uma música. Continue ouvindo enquanto navega.</strong><br>Biblioteca para Spotify e arquivos locais, com player nativo opcional para Windows.</p>
+O Fastify 1.0 usa egui e wgpu para desenhar a interface, Rodio para tocar áudio e SQLite para a biblioteca. A janela funciona sem Chromium ou WebView2. A lista desenha apenas as linhas visíveis e as consultas ao Spotify rodam fora da interface.
 
-<p align="center">
-  <a href="https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe"><strong>Baixar Fastify.exe</strong></a> ·
-  <a href="#instalação">Instalação</a> ·
-  <a href="docs/guia.md">Guia de uso</a> ·
-  <a href="CONTRIBUTING.md">Contribuir</a>
-</p>
+![Tela inicial do Fastify em Rust](https://github.com/arthurbritol/Fastify/releases/download/v1.0.0/native.png)
 
-<p align="center">
-  <a href="go.mod"><img src="https://img.shields.io/badge/Go-Win32-8f72cf" alt="Go e Win32"></a>
-  <a href="https://github.com/arthurbritol/Fastify/releases"><img src="https://img.shields.io/github/v/release/arthurbritol/Fastify?label=Windows%20x64" alt="Última versão para Windows x64"></a>
-  <a href="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml"><img src="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml/badge.svg" alt="Compilação e testes no Windows"></a>
-</p>
+## Antes de atualizar
 
-O Fastify abre na biblioteca. Use **Ouvir demonstração** para testar a busca e os controles sem conta ou conecte o Spotify com seu Client ID. O player nativo de MP3 e WAV continua disponível com `Fastify.exe --local`.
+**O áudio do Spotify toca no dispositivo selecionado no Spotify Connect.** A versão 1.0 controla um aparelho com o Spotify ativo, como um celular ou alto-falante compatível. Para escutar pelo próprio PC, é necessário outro cliente Spotify ativo nele. A reprodução de arquivos locais funciona diretamente no Fastify sem conta.
 
-![Busca e reprodução com dados simulados](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/tocando.png)
+A biblioteca começa vazia. Adicione os arquivos originais novamente. Os dados do perfil WebView2 continuam no computador e podem ser acessados pela [versão 0.5.0](https://github.com/arthurbritol/Fastify/releases/tag/v0.5.0), que usa o Web Playback SDK.
 
-[Busca](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/busca.png) · [Versões alternativas](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/versoes.png) · [Player nativo](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/violeta.png)
+## Comece a ouvir
 
-As capturas da biblioteca usam músicas fictícias e respostas simuladas. A interface usa WebView2. O SDK de áudio do Spotify é carregado somente quando você pede a reprodução.
+1. Baixe o [executável para Windows 10 ou 11 x64](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe). A interface requer um adaptador compatível com DirectX 12. [Confira as assinaturas](docs/guia.md#verificar-o-download) antes de executar. O certificado é autoassinado.
+2. Abra o programa e clique em **Demonstração** para testar três estudos sonoros. Para usar seus arquivos, clique em **Arquivos locais** ou arraste MP3, WAV, FLAC ou OGG Vorbis para a janela.
+3. Clique em uma faixa para tocar. O botão **+ Lista** salva um item e **Remover** apaga só a referência na biblioteca.
 
-## Ouça do seu jeito
-
-| Para fazer isso | Use |
+| Recurso | Como usar |
 | --- | --- |
-| Ouvir arquivos sem importá-los | No modo nativo, arraste MP3 ou WAV para a janela ou pressione **Ctrl+O** |
-| Controlar o player nativo | **Espaço** para tocar ou pausar, **←** e **→** para trocar de faixa |
-| Mudar a aparência | Use o seletor na biblioteca ou **T** no modo nativo para alternar entre Violeta, Mar e Sol |
-| Guardar músicas entre sessões | **Spotify e biblioteca → Minha lista sem login** |
-| Encontrar outra gravação | **Versões** procura sugestões e oferece buscas no YouTube e SoundCloud |
+| Buscar | Pressione Ctrl+K, digite o nome e pressione Enter |
+| Tocar e pausar | Pressione Espaço fora dos campos de texto |
+| Trocar de tema | Selecione Violeta, Mar ou Sol ao lado da busca |
+| Ver a sequência | Abra **Fila** durante a reprodução |
+| Conectar o Spotify | Use **Spotify Connect**, informe o Client ID e autorize no navegador |
+| Encontrar outra versão | Abra **Versões** para pesquisar por título e artista |
+| Guardar links | Abra **Links** e cole uma URL do YouTube ou SoundCloud |
 
-A fila do player nativo dura até fechar a janela. A biblioteca mantém uma lista separada, com cópias dos arquivos importados e links que abrem nos serviços de origem. [Veja onde ficam os dados](docs/guia.md#minha-lista-e-privacidade).
+## Spotify Connect
 
-## Instalação
+É necessário Spotify Premium, acesso ao painel de desenvolvedor e um dispositivo ativo. Em **Redirect URIs**, cadastre `http://127.0.0.1:43821/callback`. Use somente o Client ID. [Veja a configuração completa](docs/guia.md#spotify-connect).
 
-1. Baixe [Fastify.exe](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe) para **Windows 10 ou 11 x64**. Confira o [SHA-256 e a declaração assinada pelo GitHub Actions](docs/guia.md#como-verificar-as-assinaturas). O EXE usa Authenticode autoassinado. O Windows pode exibir editor desconhecido.
-2. A biblioteca requer [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Abra o programa e selecione **Ouvir demonstração**. Pesquise por “Maré” e clique na música.
-3. Para usar a biblioteca local, clique em **Sair → Minha lista sem login → Arquivos locais**.
+O aplicativo usa OAuth com PKCE. A sessão fica em memória até sair ou fechar o programa. A integração com conta real ainda precisa de validação. Restrições regionais e permissões do Spotify continuam valendo.
 
-## Conectar o Spotify
+## Testes e desempenho
 
-O streaming experimental exige Spotify Premium, Client ID próprio e suporte a conteúdo protegido. Cadastre `http://127.0.0.1:43821/callback` no painel de desenvolvedor do Spotify, informe o Client ID na biblioteca e autorize o acesso no navegador. [Configuração passo a passo](docs/guia.md#conectar-o-spotify).
+O [workflow Windows](https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml) compila, testa a abertura da janela, captura a interface e registra a memória em repouso. Os números da versão 0.5.0 com WebView2 não representam o player em Rust. A reprodução em outro dispositivo não entra no consumo do processo local. Uma comparação com o Spotify oficial requer a mesma máquina, a mesma fonte de áudio e a mesma carga.
 
-A reprodução com conta real ainda precisa de validação. As sugestões de versões respeitam a disponibilidade regional. A pesquisa automática de vídeos requer chave própria da YouTube Data API. [Como buscar alternativas](docs/guia.md#quando-uma-música-está-indisponível).
+## Ajuda e créditos
 
-## Desempenho e testes
+[Guia de uso](docs/guia.md) · [Relatar um problema](https://github.com/arthurbritol/Fastify/issues) · [Compilação e testes](CONTRIBUTING.md)
 
-Na [compilação 0.5.0 no Windows do GitHub Actions](https://github.com/arthurbritol/Fastify/actions/runs/49605434750), medimos cada janela separadamente, cinco segundos após abrir, sem login ou música tocando.
-
-| Modo | Memória residente (WorkingSet64) | Memória privada comprometida |
-| --- | ---: | ---: |
-| Biblioteca com WebView2, 7 processos | 301,8 MiB | 137,8 MiB |
-| Player nativo de MP3 e WAV | 18,1 MiB | Sem medição |
-
-A soma da memória residente pode contar páginas compartilhadas mais de uma vez. A memória privada comprometida inclui memória que pode estar fora da RAM. As duas colunas não devem ser somadas. O teste não mede o streaming e ainda não há comparação controlada com o Spotify oficial.
-
-O [teste da janela](smoke.ps1) verifica a interface e captura os três temas. O [workflow](.github/workflows/windows.yml) também testa a abertura da biblioteca. Esses testes não verificam a saída de som em hardware real.
-
-## Ajuda e participação
-
-[Guia completo](docs/guia.md) · [Solução de problemas](docs/guia.md#solução-de-problemas) · [Relatar um problema](https://github.com/arthurbritol/Fastify/issues) · [Compilar e contribuir](CONTRIBUTING.md) · [Histórico de versões](https://github.com/arthurbritol/Fastify/releases)
-
-## Créditos
-
-A organização deste README e a criação do modo nativo foram inspiradas no [ZapFast](https://github.com/crmne/zapfast). O Fastify usa [go-webview2](https://github.com/jchv/go-webview2) na biblioteca. Consulte os [avisos de terceiros](THIRD_PARTY.txt).
-
-Projeto independente para uso pessoal, sem vínculo com Spotify, YouTube, SoundCloud ou o framework Fastify para Node.js.
+A interface nativa e a organização desta página foram inspiradas no [ZapFast](https://github.com/crmne/zapfast). A release inclui os avisos de dependências em THIRD_PARTY.txt. Projeto independente de uso pessoal, sem vínculo com Spotify, YouTube, SoundCloud ou o framework Node.js de mesmo nome.

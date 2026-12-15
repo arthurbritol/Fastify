@@ -1,0 +1,518 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+use eframe::egui::{Color32 as C, *};
+use fastify::{
+    spotify::{Job, Reply},
+    *,
+};
+use std::{
+    path::PathBuf,
+    sync::mpsc::{Receiver, Sender},
+    time::{Duration, Instant},
+};
+mod view;
+
+const HOME: &str = "Início";
+const MINE: &str = "Minha lista";
+const PLAYLISTS: &str = "Playlists";
+const LIKED: &str = "Curtidas";
+const SEARCH: &str = "Resultados";
+const QUEUE: &str = "Fila";
+const DEMO: &str = "Demonstração";
+const ACCOUNT: &str = "Spotify Connect";
+const LINKS: &str = "Links";
+const CONTENT: &str = "Faixas";
+const THEMES: [&str; 3] = ["Violeta", "Mar", "Sol"];
+fn encode(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+fn time(ms: u64) -> String {
+    format!("{}:{:02}", ms / 60000, ms / 1000 % 60)
+}
+fn search_key(s: &str) -> String {
+    s.to_lowercase()
+        .replace(['á', 'à', 'â', 'ã'], "a")
+        .replace(['é', 'ê'], "e")
+        .replace(['í'], "i")
+        .replace(['ó', 'ô', 'õ'], "o")
+        .replace(['ú'], "u")
+        .replace('ç', "c")
+}
+fn screen_path(name: &str, query: &str, playlist: &str, offset: usize) -> String {
+    let tail = format!("limit=10&offset={offset}");
+    match name {
+        PLAYLISTS => format!("me/playlists?{tail}"),
+        LIKED => format!("me/tracks?{tail}"),
+        CONTENT => format!("playlists/{}/items?{tail}", encode(playlist)),
+        QUEUE => "me/player/queue".into(),
+        _ => format!("search?type=track&q={}&{tail}", encode(query)),
+    }
+}
+struct App {
+    db: Library,
+    library: Vec<Track>,
+    rows: Vec<Track>,
+    queue: Vec<Track>,
+    index: usize,
+    audio: Option<Audio>,
+    now: Track,
+    playing: bool,
+    position: u64,
+    volume: f32,
+    stamp: Instant,
+    tab: &'static str,
+    theme: usize,
+    query: String,
+    last_query: String,
+    playlist: String,
+    offset: usize,
+    next: bool,
+    version: u64,
+    tx: Sender<Job>,
+    rx: Receiver<Result<Reply, String>>,
+    client: String,
+    connected: bool,
+    busy: bool,
+    devices: Vec<(String, String)>,
+    device: String,
+    status: String,
+    poll: Instant,
+    link: String,
+    label: String,
+    alternatives: Option<Track>,
+    videos: Vec<Track>,
+    video_key: String,
+    video_request: u64,
+    capture: bool,
+    frames: u32,
+}
+impl App {
+    fn new(ctx: &Context, db: Library, capture: bool) -> Self {
+        let (tx, rx) = spotify::worker(ctx.clone());
+        let theme = THEMES
+            .iter()
+            .position(|t| *t == db.pref("theme"))
+            .unwrap_or(0);
+        let library = db.list().unwrap_or_default();
+        let client = db.pref("client");
+        let mut s = Self {
+            db,
+            library,
+            client,
+            rows: vec![],
+            queue: vec![],
+            index: 0,
+            audio: None,
+            now: Track::default(),
+            playing: false,
+            position: 0,
+            volume: 0.55,
+            stamp: Instant::now(),
+            tab: HOME,
+            theme,
+            query: String::new(),
+            last_query: String::new(),
+            playlist: String::new(),
+            offset: 0,
+            next: false,
+            version: 0,
+            tx,
+            rx,
+            connected: false,
+            busy: false,
+            devices: vec![],
+            device: String::new(),
+            status: String::new(),
+            poll: Instant::now(),
+            link: String::new(),
+            label: String::new(),
+            alternatives: None,
+            videos: vec![],
+            video_key: String::new(),
+            video_request: 0,
+            capture,
+            frames: 0,
+        };
+        s.navigate(HOME, 0);
+        let paths = std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .collect::<Vec<_>>();
+        if !capture && !paths.is_empty() {
+            s.import(paths);
+            if !s.rows.is_empty() {
+                s.play(0)
+            }
+        }
+        s
+    }
+    fn send(&mut self, j: Job) {
+        if self.tx.send(j).is_err() {
+            self.status = "Falha na conexão. Reinicie o Fastify.".into()
+        }
+    }
+    fn refresh(&mut self) {
+        match self.db.list() {
+            Ok(list) => self.library = list,
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+    fn save(&mut self, t: Track) {
+        if let Err(e) = self.db.save(&[t]) {
+            self.status = e.to_string();
+            return;
+        }
+        self.refresh();
+        self.status = "Salvo em Minha lista".into()
+    }
+    fn import(&mut self, paths: Vec<PathBuf>) {
+        let batch: Vec<_> = paths.iter().rev().filter_map(|p| Track::local(p)).collect();
+        if batch.is_empty() {
+            self.status = "Escolha arquivos MP3, FLAC, WAV ou OGG.".into();
+            return;
+        }
+        if let Err(e) = self.db.save(&batch) {
+            self.status = e.to_string();
+            return;
+        }
+        self.refresh();
+        self.navigate(MINE, 0);
+        self.status = format!("{} arquivo(s) adicionado(s)", batch.len())
+    }
+    fn browse(&mut self) {
+        #[cfg(windows)]
+        if let Some(files) = rfd::FileDialog::new()
+            .add_filter("Música", &["mp3", "wav", "ogg", "flac"])
+            .pick_files()
+        {
+            self.import(files)
+        }
+        #[cfg(not(windows))]
+        {
+            self.status = "Arraste seus arquivos para esta janela.".into()
+        }
+    }
+    fn navigate(&mut self, tab: &'static str, offset: usize) {
+        self.status.clear();
+        self.version += 1;
+        self.next = false;
+        self.offset = offset;
+        self.rows.clear();
+        self.tab = tab;
+        match tab {
+            HOME => {
+                self.rows = self.library.iter().take(12).cloned().collect();
+                if self.rows.is_empty() {
+                    self.rows = demos()
+                }
+            }
+            DEMO => self.rows = demos(),
+            MINE => self.rows = self.library.clone(),
+            ACCOUNT | LINKS => (),
+            QUEUE if !self.now.remote() && !self.queue.is_empty() => self.rows = self.queue.clone(),
+            SEARCH if !self.connected => {
+                let q = search_key(&self.last_query);
+                self.rows = self
+                    .library
+                    .iter()
+                    .cloned()
+                    .chain(demos())
+                    .filter(|t| search_key(&t.query()).contains(&q))
+                    .collect();
+            }
+            _ if !self.connected => {
+                self.tab = ACCOUNT;
+                self.status = "Conecte sua conta para ver esta seção.".into()
+            }
+            _ => {
+                self.status = "Consultando o Spotify…".into();
+                self.send(Job::Browse(
+                    self.version,
+                    screen_path(tab, &self.last_query, &self.playlist, offset),
+                ));
+            }
+        }
+    }
+    fn search(&mut self, q: String) {
+        if q.trim().is_empty() {
+            self.navigate(HOME, 0);
+            return;
+        }
+        self.last_query = q.trim().to_owned();
+        self.query = self.last_query.clone();
+        self.navigate(SEARCH, 0)
+    }
+    fn control(&mut self, path: String) {
+        self.send(Job::Control(path, self.device.clone()))
+    }
+    fn alternatives(&mut self, t: Track) {
+        self.video_request += 1;
+        self.videos.clear();
+        if !self.video_key.trim().is_empty() {
+            self.send(Job::Videos(
+                self.video_request,
+                t.query(),
+                self.video_key.trim().to_owned(),
+            ))
+        }
+        self.alternatives = Some(t);
+    }
+    fn play(&mut self, i: usize) {
+        let Some(t) = self.rows.get(i).cloned() else {
+            return;
+        };
+        if t.blocked {
+            self.alternatives(t);
+            return;
+        }
+        if t.external() {
+            self.external(&t.uri);
+            return;
+        }
+        if t.remote() {
+            if !self.connected {
+                self.navigate(ACCOUNT, 0);
+                return;
+            }
+            self.audio.take();
+            self.playing = false;
+            self.now = Track::default();
+            self.position = 0;
+            self.queue.clear();
+            let uris = self.rows[i..]
+                .iter()
+                .filter(|x| x.remote() && !x.blocked && !x.playlist())
+                .take(50)
+                .map(|x| x.uri.clone())
+                .collect();
+            self.status = "Enviando ao Spotify Connect…".into();
+            self.send(Job::Play(t, self.device.clone(), uris));
+            return;
+        }
+        self.queue = self
+            .rows
+            .iter()
+            .filter(|x| !x.remote() && !x.external())
+            .cloned()
+            .collect();
+        let index = self.queue.iter().position(|x| x.uri == t.uri).unwrap_or(0);
+        self.local(index)
+    }
+    fn local(&mut self, i: usize) {
+        let Some(t) = self.queue.get(i).cloned() else {
+            return;
+        };
+        if self.now.remote() && self.playing {
+            self.control("pause".into())
+        }
+        self.audio.take();
+        self.playing = false;
+        match Audio::play(&t, self.volume) {
+            Ok(a) => {
+                self.now = t;
+                self.now.ms = a.ms;
+                self.audio = Some(a);
+                self.index = i;
+                self.position = 0;
+                self.playing = true;
+                self.status.clear()
+            }
+            Err(e) => self.status = e,
+        }
+    }
+    fn skip(&mut self, forward: bool) {
+        if self.now.remote() {
+            self.control(if forward { "next" } else { "previous" }.into())
+        } else if !self.queue.is_empty() {
+            let n = self.queue.len();
+            self.local((self.index + if forward { 1 } else { n - 1 }) % n)
+        } else {
+            self.play(0)
+        }
+    }
+    fn toggle(&mut self) {
+        if self.now.remote() {
+            self.control(if self.playing { "pause" } else { "play" }.into())
+        } else if let Some(a) = &self.audio {
+            if a.sink.empty() {
+                self.local(self.index);
+                return;
+            }
+            if self.playing {
+                a.sink.pause()
+            } else {
+                a.sink.play()
+            }
+            self.playing = !self.playing
+        } else {
+            self.play(0)
+        }
+    }
+    fn external(&mut self, s: &str) {
+        if let Some(a) = &self.audio {
+            a.sink.pause();
+            self.playing = false
+        }
+        if self.now.remote() && self.playing {
+            self.control("pause".into())
+        }
+        if let Err(e) = webbrowser::open(s) {
+            self.status = e.to_string()
+        }
+    }
+    fn tick(&mut self, ctx: &Context) {
+        while let Ok(res) = self.rx.try_recv() {
+            match res {
+                Err(e) => {
+                    self.busy = false;
+                    self.status = e;
+                    self.poll = Instant::now() + Duration::from_secs(60)
+                }
+                Ok(Reply::Videos(key, items)) => {
+                    if key == self.video_request {
+                        self.videos = items
+                    }
+                }
+                Ok(Reply::Connected) => {
+                    self.connected = true;
+                    self.busy = false;
+                    self.status = "Spotify conectado. Selecione um dispositivo.".into();
+                    self.send(Job::Devices)
+                }
+                Ok(Reply::LoggedOut) => {
+                    self.connected = false;
+                    self.devices.clear();
+                    self.device.clear();
+                    if self.now.remote() {
+                        self.now = Track::default();
+                        self.position = 0;
+                        self.playing = false
+                    }
+                    self.navigate(HOME, 0)
+                }
+                Ok(Reply::List(k, tracks, next)) => {
+                    if k == self.version {
+                        self.rows = tracks;
+                        self.next = next;
+                        self.status.clear()
+                    }
+                }
+                Ok(Reply::Devices(dev)) => {
+                    self.devices = dev;
+                    if self.devices.is_empty() {
+                        self.status =
+                            "Abra o Spotify em um dispositivo e clique em Atualizar.".into()
+                    } else {
+                        self.status.clear()
+                    }
+                }
+                Ok(Reply::Changed) => {
+                    if self.audio.is_none() {
+                        self.status.clear();
+                        self.send(Job::Status);
+                        self.poll = Instant::now() + Duration::from_secs(2)
+                    }
+                }
+                Ok(Reply::State(state)) => {
+                    if self.audio.is_none() {
+                        if let Some((t, ms, running)) = state {
+                            self.now = t;
+                            self.position = ms;
+                            self.playing = running;
+                            self.stamp = Instant::now()
+                        } else {
+                            self.playing = false;
+                            self.status = "Abra o Spotify no dispositivo e tente novamente.".into()
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(a) = &self.audio {
+            self.position = a.sink.get_pos().as_millis() as u64;
+            if self.playing && a.sink.empty() {
+                self.playing = false;
+                if self.index + 1 < self.queue.len() {
+                    self.local(self.index + 1)
+                }
+            }
+        }
+        if self.now.remote() && self.connected {
+            if self.playing {
+                let d = self.stamp.elapsed();
+                self.position = (self.position + d.as_millis() as u64).min(self.now.ms);
+                self.stamp = Instant::now()
+            }
+            if Instant::now() >= self.poll {
+                self.send(Job::Status);
+                self.poll = Instant::now() + Duration::from_secs(15)
+            }
+        }
+        if self.playing || self.capture {
+            ctx.request_repaint_after(Duration::from_millis(250))
+        }
+    }
+}
+fn main() -> eframe::Result {
+    let capture = std::env::args().any(|s| s == "--smoke");
+    let db = Library::open(
+        if capture {
+            PathBuf::from(":memory:")
+        } else {
+            db_path()
+        }
+        .as_path(),
+    )
+    .expect("Erro ao abrir a biblioteca SQLite");
+    let mut options = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_inner_size([1120., 760.])
+            .with_min_inner_size([920., 620.]),
+        ..Default::default()
+    };
+    // The default GPU heap is sized for games. This UI has few textures.
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.power_preference = wgpu::PowerPreference::LowPower;
+        let defaults = setup.device_descriptor.clone();
+        setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+            let mut d = defaults(adapter);
+            d.memory_hints = wgpu::MemoryHints::MemoryUsage;
+            d
+        });
+    }
+    eframe::run_native(
+        "Fastify",
+        options,
+        Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, db, capture)))),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn routes() {
+        assert_eq!(
+            screen_path(SEARCH, "Luz & mar", "", 0),
+            "search?type=track&q=Luz+%26+mar&limit=10&offset=0"
+        );
+        assert_eq!(
+            screen_path(CONTENT, "", "abc", 10),
+            "playlists/abc/items?limit=10&offset=10"
+        );
+        assert_eq!(search_key("MARÉ"), "mare");
+    }
+    #[test]
+    fn navigate() {
+        let ctx = Context::default();
+        let db = Library::open(std::path::Path::new(":memory:")).unwrap();
+        let mut app = App::new(&ctx, db, true);
+        app.search("mare".into());
+        assert_eq!(app.rows.len(), 1);
+        app.save(app.rows[0].clone());
+        app.navigate(MINE, 0);
+        assert_eq!(app.rows[0].title, "Maré baixa");
+        app.navigate(PLAYLISTS, 0);
+        assert_eq!(app.tab, ACCOUNT);
+    }
+}

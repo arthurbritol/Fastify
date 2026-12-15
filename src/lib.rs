@@ -1,0 +1,208 @@
+pub mod spotify;
+use rodio::{Decoder, OutputStream, Sink, Source};
+use rusqlite::{params, Connection};
+use std::{
+    fs::File,
+    io::BufReader,
+    path::{Path, PathBuf},
+};
+#[derive(Clone, Default, Debug)]
+pub struct Track {
+    pub uri: String,
+    pub title: String,
+    pub artist: String,
+    pub ms: u64,
+    pub blocked: bool,
+}
+impl Track {
+    pub fn remote(&self) -> bool {
+        self.uri.starts_with("spotify:")
+    }
+    pub fn playlist(&self) -> bool {
+        self.uri.starts_with("spotify:playlist:")
+    }
+    pub fn external(&self) -> bool {
+        self.uri.starts_with("https://")
+    }
+    pub fn query(&self) -> String {
+        format!("{} {}", self.title, self.artist).trim().into()
+    }
+    pub fn local(path: &Path) -> Option<Self> {
+        if !matches!(
+            path.extension()?.to_str()?.to_lowercase().as_str(),
+            "wav" | "mp3" | "ogg" | "flac"
+        ) {
+            return None;
+        }
+        let name = path.file_stem()?.to_string_lossy();
+        let (artist, title) = name.split_once(" - ").unwrap_or(("Arquivo local", &name));
+        Some(Self {
+            uri: path.canonicalize().ok()?.to_str()?.into(),
+            artist: artist.into(),
+            title: title.into(),
+            ..Self::default()
+        })
+    }
+}
+pub fn demos() -> Vec<Track> {
+    ["Órbita", "Maré baixa", "Luz de abril"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| Track {
+            title: name.into(),
+            uri: format!("demo:{i}"),
+            artist: "Fastify • Estudo sonoro".into(),
+            ms: 24000,
+            blocked: false,
+        })
+        .collect()
+}
+pub fn db_path() -> PathBuf {
+    let dir = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Fastify");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("library.sqlite3")
+}
+pub struct Library(Connection);
+impl Library {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        let c = Connection::open(path)?;
+        c.execute_batch("CREATE TABLE IF NOT EXISTS tracks(uri TEXT PRIMARY KEY,title TEXT,artist TEXT,ms INTEGER,blocked INTEGER);
+ CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,value TEXT);")?;
+        Ok(Self(c))
+    }
+    pub fn pref(&self, key: &str) -> String {
+        self.0
+            .query_row("SELECT value FROM prefs WHERE key=?", [key], |r| r.get(0))
+            .unwrap_or_default()
+    }
+    pub fn set(&self, k: &str, v: &str) -> rusqlite::Result<usize> {
+        self.0
+            .execute("INSERT OR REPLACE INTO prefs VALUES(?,?)", [k, v])
+    }
+    pub fn save(&mut self, tracks: &[Track]) -> rusqlite::Result<()> {
+        let tx = self.0.transaction()?;
+        for t in tracks {
+            tx.execute(
+                "INSERT OR REPLACE INTO tracks VALUES(?,?,?,?,?)",
+                params![t.uri, t.title, t.artist, t.ms, t.blocked],
+            )?;
+        }
+        tx.commit()
+    }
+    pub fn remove(&self, uri: &str) -> rusqlite::Result<usize> {
+        self.0.execute("DELETE FROM tracks WHERE uri=?", [uri])
+    }
+    pub fn list(&self) -> rusqlite::Result<Vec<Track>> {
+        let mut stmt = self
+            .0
+            .prepare("SELECT uri,title,artist,ms,blocked FROM tracks ORDER BY rowid DESC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Track {
+                uri: r.get(0)?,
+                title: r.get(1)?,
+                artist: r.get(2)?,
+                ms: r.get(3)?,
+                blocked: r.get(4)?,
+            })
+        })?;
+        rows.collect()
+    }
+}
+pub struct Audio {
+    pub sink: Sink,
+    _stream: OutputStream,
+    pub ms: u64,
+}
+pub fn decode(uri: &str) -> Result<Decoder<BufReader<File>>, String> {
+    let f = File::open(uri).map_err(|_| "Arquivo indisponível. Confira o caminho.")?;
+    Decoder::new(BufReader::new(f)).map_err(|e| e.to_string())
+}
+impl Audio {
+    pub fn play(t: &Track, volume: f32) -> Result<Self, String> {
+        let (stream, handle) =
+            OutputStream::try_default().map_err(|_| "Nenhuma saída de áudio disponível.")?;
+        let sink = Sink::try_new(&handle).map_err(|e| e.to_string())?;
+        sink.set_volume(volume);
+        let mut ms = t.ms;
+        if let Some(i) = t.uri.strip_prefix("demo:") {
+            let root = match i {
+                "1" => 196.,
+                "2" => 164.81,
+                _ => 146.83,
+            };
+            // A single seekable source keeps position continuous across notes.
+            let mut pcm = Vec::with_capacity(24000 * 24);
+            for j in 0..48 {
+                let hz = root * 2f32.powf([0., 7., 12., 14., 15., 12., 7., 3.][j % 8] / 12.);
+                for n in 0..12000 {
+                    let t = n as f32 / 24000.;
+                    let gain = (t * 65.).min(1.) * (1. - 2. * t).powi(2);
+                    pcm.push(((std::f32::consts::TAU * hz * t).sin() * gain * 7600.) as i16);
+                }
+            }
+            sink.append(rodio::buffer::SamplesBuffer::new(1, 24000, pcm));
+        } else {
+            let source = decode(&t.uri)?;
+            ms = source
+                .total_duration()
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            sink.append(source)
+        }
+        Ok(Self {
+            sink,
+            _stream: stream,
+            ms,
+        })
+    }
+}
+pub fn web_link(raw: &str) -> Option<String> {
+    let u = url::Url::parse(raw.trim()).ok()?;
+    let host = u.host_str()?;
+    if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() {
+        return None;
+    }
+    if ["youtube.com", "youtu.be", "soundcloud.com"]
+        .iter()
+        .any(|h| host == *h || host.ends_with(&format!(".{h}")))
+    {
+        Some(u.to_string())
+    } else {
+        None
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn local_db() {
+        let mut db = Library::open(Path::new(":memory:")).unwrap();
+        db.save(&demos()).unwrap();
+        db.save(&demos()).unwrap();
+        assert_eq!(db.list().unwrap().len(), 3);
+        db.remove("demo:1").unwrap();
+        assert_eq!(db.list().unwrap().len(), 2);
+        db.set("theme", "Mar").unwrap();
+        assert_eq!(db.pref("theme"), "Mar")
+    }
+    #[test]
+    fn access() {
+        assert!(web_link("https://youtu.be/abc").is_some());
+        assert!(web_link("https://soundcloud.com.bad.example").is_none());
+        let t=spotify::track(&serde_json::json!({"item":{"uri":"spotify:track:x","restrictions":{"reason":"market"}}})).unwrap();
+        assert!(t.blocked && t.remote())
+    }
+    #[test]
+    fn pcm() {
+        let mut wav=b"RIFF\x28\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x04\x00\x00\x00".to_vec();
+        wav.extend([0, 0, 0x10, 0x20]);
+        let mut s = Decoder::new(std::io::Cursor::new(wav)).unwrap();
+        assert_eq!(s.sample_rate(), 8000);
+        assert_eq!(s.next(), Some(0));
+        assert!(s.next().unwrap() > 0)
+    }
+}
