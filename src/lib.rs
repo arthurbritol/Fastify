@@ -5,7 +5,6 @@ use std::{
     fs::File,
     io::BufReader,
     path::{Path, PathBuf},
-    time::Duration,
 };
 #[derive(Clone, Default, Debug)]
 pub struct Track {
@@ -135,14 +134,17 @@ impl Audio {
                 "2" => 164.81,
                 _ => 146.83,
             };
+            // A single seekable source keeps position continuous across notes.
+            let mut pcm = Vec::with_capacity(24000 * 24);
             for j in 0..48 {
                 let hz = root * 2f32.powf([0., 7., 12., 14., 15., 12., 7., 3.][j % 8] / 12.);
-                let tone = rodio::source::SineWave::new(hz)
-                    .take_duration(Duration::from_millis(500))
-                    .fade_in(Duration::from_millis(20))
-                    .amplify(0.15);
-                sink.append(tone)
+                for n in 0..12000 {
+                    let t = n as f32 / 24000.;
+                    let gain = (t * 65.).min(1.) * (1. - 2. * t).powi(2);
+                    pcm.push(((std::f32::consts::TAU * hz * t).sin() * gain * 7600.) as i16);
+                }
             }
+            sink.append(rodio::buffer::SamplesBuffer::new(1, 24000, pcm));
         } else {
             let source = decode(&t.uri)?;
             ms = source

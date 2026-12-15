@@ -196,6 +196,19 @@ impl App {
                     13.,
                     p.muted,
                 );
+                if self.now.uri.starts_with("spotify:track:") {
+                    let cover = Rect::from_min_size(r.left_top(), vec2(63., 63.));
+                    if ui
+                        .interact(cover, Id::new("spotify-link"), Sense::click())
+                        .on_hover_text("Abrir no Spotify")
+                        .clicked()
+                    {
+                        let _ = webbrowser::open(&format!(
+                            "https://open.spotify.com/track/{}",
+                            encode(self.now.uri.trim_start_matches("spotify:track:"))
+                        ));
+                    }
+                }
                 for (i, s) in ["|◀", if self.playing { "II" } else { "▶" }, "▶|"]
                     .iter()
                     .enumerate()
@@ -370,16 +383,20 @@ impl App {
             }
             return;
         }
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("       FAIXA").size(11.).color(p.muted));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    RichText::new("DURAÇÃO                       AÇÕES                  ")
-                        .size(11.)
-                        .color(p.muted),
-                );
-            });
-        });
+        let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.), Sense::hover());
+        for (x, label) in [
+            (header.left() + 62., "FAIXA"),
+            (header.right() - 211., "DURAÇÃO"),
+            (header.right() - 101., "AÇÕES"),
+        ] {
+            line(
+                ui.painter(),
+                pos2(x, header.center().y),
+                label,
+                11.,
+                p.muted,
+            );
+        }
         ui.separator();
         ScrollArea::vertical()
             .id_salt(("tracks", self.version))
@@ -585,7 +602,7 @@ impl App {
                 if self.offset > 0 && ui.button("Anterior").clicked() {
                     self.navigate(self.tab, self.offset.saturating_sub(10))
                 }
-                if !self.rows.is_empty() && ui.button("Tocar").clicked() {
+                if !self.rows.is_empty() && btn(ui, "▶  Tocar", 96., 32., p.a, p.dark) {
                     self.play(0)
                 }
             });

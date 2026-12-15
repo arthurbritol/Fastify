@@ -21,6 +21,12 @@ jobs:
             target/release
           key: rust-win-${{ hashFiles('Cargo.lock') }}
       - run: cargo test --locked --release
+      - name: Validar MP3, WAV, OGG e FLAC
+        run: |
+          python -m pip install imageio-ffmpeg==0.6.0
+          python fixtures.py
+          $env:FASTIFY_FIXTURES = "$PWD/fixtures"
+          cargo test --release --locked --test media media_files -- --ignored --nocapture
       - run: cargo build --locked --release
       - name: Assinar e testar o player nativo
         run: |
