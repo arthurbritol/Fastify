@@ -85,11 +85,25 @@ pub fn fetch(url: &str) -> Result<Fetched, String> {
     }
     let out = dir("links");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    // Arquivos antigos de conversões anteriores são descartados.
-    for f in std::fs::read_dir(&out).into_iter().flatten().flatten() {
-        let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok());
-        if old.is_some_and(|age| age.as_secs() > 86400) {
-            let _ = std::fs::remove_file(f.path());
+    // As conversões ficam guardadas para tocar de novo sem baixar. Só passando de 2 GB
+    // os arquivos mais antigos são removidos.
+    let mut files: Vec<_> = std::fs::read_dir(&out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|f| {
+            let m = f.metadata().ok()?;
+            Some((m.modified().ok()?, m.len(), f.path()))
+        })
+        .collect();
+    files.sort();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    for (_, size, path) in files {
+        if total <= 2 << 30 {
+            break;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            total -= size
         }
     }
     let mut cmd = Command::new(tool()?);

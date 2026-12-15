@@ -36,7 +36,7 @@ Conectado, o campo de busca consulta o catálogo do Spotify. Desconectado, procu
 
 ## Links do YouTube e do SoundCloud
 
-Ao tocar um link de vídeo ou faixa, o Fastify converte o áudio e toca na própria janela, com a capa do vídeo. Na primeira vez ele baixa o conversor [yt-dlp](https://github.com/yt-dlp/yt-dlp) do GitHub oficial para `%LOCALAPPDATA%\Fastify\tools` e confere o SHA-256 publicado. Os áudios convertidos ficam em `%LOCALAPPDATA%\Fastify\links` e são apagados após um dia. Respeite os termos de cada serviço e use apenas conteúdo que você tem direito de ouvir. Se um link parar de funcionar, apague `tools\yt-dlp.exe` para baixar a versão mais recente.
+Ao tocar um link de vídeo ou faixa, o Fastify converte o áudio e toca na própria janela, com a capa do vídeo. Na primeira vez ele baixa o conversor [yt-dlp](https://github.com/yt-dlp/yt-dlp) do GitHub oficial para `%LOCALAPPDATA%\Fastify\tools` e confere o SHA-256 publicado. Os áudios convertidos ficam em `%LOCALAPPDATA%\Fastify\links` e ficam guardados para tocar de novo sem converter. Se a pasta passar de 2 GB, os mais antigos são removidos. Para liberar espaço, apague a pasta quando quiser. Respeite os termos de cada serviço e use apenas conteúdo que você tem direito de ouvir. Se um link parar de funcionar, apague `tools\yt-dlp.exe` para baixar a versão mais recente.
 
 ## Capas
 
