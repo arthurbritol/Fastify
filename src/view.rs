@@ -108,7 +108,7 @@ impl App {
                 });
                 ui.add_space(28.);
                 for (section, tabs) in [
-                    ("BIBLIOTECA", vec![HOME, MINE, DEMO, LINKS]),
+                    ("BIBLIOTECA", vec![HOME, MINE, DEMO, LINKS, LYRICS]),
                     ("SPOTIFY", vec![PLAYLISTS, LIKED, QUEUE, ACCOUNT]),
                 ] {
                     ui.label(RichText::new(section).size(11.).color(p.muted));
@@ -323,6 +323,44 @@ impl App {
                     },
                 );
             });
+    }
+    fn lyrics_view(&mut self, ui: &mut Ui, p: Palette) {
+        if self.now.title.is_empty() {
+            ui.label("Toque uma faixa para ver a letra.");
+            return;
+        }
+        ui.label(
+            RichText::new(format!("{} • {}", self.now.title, self.now.artist))
+                .color(p.muted)
+                .size(14.),
+        );
+        ui.add_space(8.);
+        if !self.lyrics_note.is_empty() {
+            ui.label(&self.lyrics_note);
+        }
+        let Some(l) = &self.lyrics else { return };
+        if l.instrumental {
+            ui.label("Faixa instrumental.");
+            return;
+        }
+        let active = l.active(self.position);
+        let moved = active != self.lyrics_line;
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (i, line) in l.lines.iter().enumerate() {
+                let now = active == Some(i);
+                let text = if line.text.is_empty() { " " } else { &line.text };
+                let r = ui.label(
+                    RichText::new(text)
+                        .size(if now { 24. } else { 19. })
+                        .color(if now { p.a } else if l.synced { p.muted } else { p.ink }),
+                );
+                if now && moved {
+                    r.scroll_to_me(Some(Align::Center))
+                }
+            }
+            ui.add_space(60.);
+        });
+        self.lyrics_line = active;
     }
     fn account(&mut self, ui: &mut Ui, p: Palette) {
         ui.label("Entre com a sua conta Spotify Premium. O Fastify toca o áudio neste computador.");
@@ -597,6 +635,7 @@ impl App {
         }
         match self.tab {
             ACCOUNT => self.account(ui, p),
+            LYRICS => self.lyrics_view(ui, p),
             LINKS => {
                 ui.label("Opcional • Para buscar vídeos automaticamente em Versões, informe sua chave da YouTube Data API v3. O título e o artista serão enviados ao Google.");
                 ui.add(
@@ -606,7 +645,7 @@ impl App {
                         .hint_text("Chave do YouTube • apenas nesta sessão"),
                 );
                 ui.add_space(20.);
-                ui.label("Salve um link do YouTube ou SoundCloud para abrir no navegador.");
+                ui.label("Salve um link do YouTube ou SoundCloud. Ao tocar, o Fastify converte o áudio e reproduz na janela.");
                 ui.add(
                     TextEdit::singleline(&mut self.link)
                         .hint_text("https://…")

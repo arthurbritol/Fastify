@@ -1,4 +1,5 @@
 pub mod link;
+pub mod lyrics;
 pub mod spotify;
 use rodio::{Decoder, OutputStream, Sink, Source};
 use rusqlite::{params, Connection};

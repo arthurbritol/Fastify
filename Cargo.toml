@@ -21,6 +21,7 @@ librespot-oauth = "0.8.0"
 librespot-connect = "0.8.0"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 librespot-playback = { version = "0.8.0", default-features = false, features = ["rodio-backend"] }
+http = "1"
 [target.'cfg(windows)'.dependencies]
 rfd = {version="0.15",default-features=false}
 

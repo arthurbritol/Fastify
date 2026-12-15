@@ -41,6 +41,7 @@ pub enum Job {
     Videos(u64, String, String),
     Play(Track, String, Vec<String>),
     Control(String, String),
+    Lyrics(u64, Track),
 }
 pub enum Reply {
     Connected(String),
@@ -50,6 +51,7 @@ pub enum Reply {
     State(Option<(Track, u64, bool)>),
     Changed,
     LoggedOut,
+    Lyrics(u64, Option<crate::lyrics::Lyrics>),
 }
 pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
     let (tx, rx) = channel();
@@ -188,6 +190,40 @@ impl Session {
         self.expiry = Instant::now();
         Ok(device)
     }
+    /// A transcrição do próprio Spotify; `None` leva o app a tentar o LRCLIB.
+    fn spotify_lyrics(&self, t: &Track) -> Option<crate::lyrics::Lyrics> {
+        let link = self.link.as_ref()?;
+        let id = t.uri.strip_prefix("spotify:track:")?;
+        let query = "format=json&vocalRemoval=false&market=from_token";
+        let cover = t.cover.rsplit('/').next().filter(|c| c.len() == 40);
+        // O pedido nomeia a capa do álbum. A API lista tamanhos com prefixos diferentes,
+        // então tenta o tamanho recebido, o de 640 px e, por fim, sem capa.
+        let mut endpoints = vec![];
+        if let Some(c) = cover {
+            endpoints.push(c.to_owned());
+            if let Some(rest) = c.strip_prefix("ab67616d00001e02") {
+                endpoints.push(format!("ab67616d0000b273{rest}"))
+            }
+        }
+        let mut paths: Vec<String> = endpoints
+            .iter()
+            .map(|c| format!("/color-lyrics/v2/track/{id}/image/spotify:image:{c}?{query}"))
+            .collect();
+        paths.push(format!("/color-lyrics/v2/track/{id}?{query}"));
+        for path in paths {
+            let bytes = link
+                .rt
+                .block_on(link.account.spclient().request_as_json(&http::Method::GET, &path, None, None))
+                .ok();
+            if let Some(l) = bytes
+                .and_then(|b| serde_json::from_slice::<V>(&b).ok())
+                .and_then(|j| crate::lyrics::from_spotify(&j))
+            {
+                return Some(l);
+            }
+        }
+        None
+    }
     fn refresh(&mut self) -> R<()> {
         let link = self.link.as_ref().ok_or("Conecte o Spotify primeiro.")?;
         let token = link
@@ -231,6 +267,7 @@ impl Session {
                     .collect();
                 return Ok(Reply::Videos(key, videos));
             }
+            Lyrics(key, t) => return Ok(Reply::Lyrics(key, self.spotify_lyrics(&t))),
             Login => return Ok(Reply::Connected(self.connect()?)),
             Logout => {
                 if let Some(link) = self.link.take() {

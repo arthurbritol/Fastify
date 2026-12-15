@@ -21,6 +21,7 @@ const QUEUE: &str = "Fila";
 const DEMO: &str = "Demonstração";
 const ACCOUNT: &str = "Spotify Connect";
 const LINKS: &str = "Links";
+const LYRICS: &str = "Letras";
 const CONTENT: &str = "Faixas";
 const THEMES: [&str; 3] = ["Violeta", "Mar", "Sol"];
 fn encode(s: &str) -> String {
@@ -89,11 +90,19 @@ struct App {
     fetching: bool,
     ctx: Context,
     covers: std::cell::RefCell<cover::Covers>,
+    lyrics: Option<lyrics::Lyrics>,
+    lyrics_uri: String,
+    lyrics_note: String,
+    lyrics_key: u64,
+    lyrics_tx: Sender<(u64, Result<Option<lyrics::Lyrics>, String>)>,
+    lyrics_rx: Receiver<(u64, Result<Option<lyrics::Lyrics>, String>)>,
+    lyrics_line: Option<usize>,
 }
 impl App {
     fn new(ctx: &Context, db: Library, capture: bool) -> Self {
         let (tx, rx) = spotify::worker(ctx.clone());
         let (fetch_tx, fetch_rx) = std::sync::mpsc::channel();
+        let (lyrics_tx, lyrics_rx) = std::sync::mpsc::channel();
         let theme = THEMES
             .iter()
             .position(|t| *t == db.pref("theme"))
@@ -140,6 +149,13 @@ impl App {
             fetching: false,
             ctx: ctx.clone(),
             covers: std::cell::RefCell::new(cover::Covers::new(ctx)),
+            lyrics: None,
+            lyrics_uri: String::new(),
+            lyrics_note: String::new(),
+            lyrics_key: 0,
+            lyrics_tx,
+            lyrics_rx,
+            lyrics_line: None,
         };
         s.navigate(HOME, 0);
         let paths = std::env::args_os()
@@ -217,7 +233,7 @@ impl App {
             }
             DEMO => self.rows = demos(),
             MINE => self.rows = self.library.clone(),
-            ACCOUNT | LINKS => (),
+            ACCOUNT | LINKS | LYRICS => (),
             QUEUE if !self.now.remote() && !self.queue.is_empty() => self.rows = self.queue.clone(),
             SEARCH if !self.connected => {
                 let q = search_key(&self.last_query);
@@ -358,6 +374,28 @@ impl App {
         }
     }
     /// Links do YouTube e do SoundCloud viram áudio e tocam no Fastify; o resto abre no navegador.
+    fn want_lyrics(&mut self) {
+        let t = self.now.clone();
+        self.lyrics_uri = t.uri.clone();
+        self.lyrics_key += 1;
+        self.lyrics = None;
+        self.lyrics_line = None;
+        self.lyrics_note = "Buscando a letra…".into();
+        if t.remote() && self.connected {
+            self.send(Job::Lyrics(self.lyrics_key, t));
+        } else {
+            self.lrclib(self.lyrics_key, t)
+        }
+    }
+    fn lrclib(&mut self, key: u64, t: Track) {
+        let (tx, ctx) = (self.lyrics_tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let secs = (if t.ms > 0 { t.ms } else { 0 }) / 1000;
+            let artist = if t.artist == "Arquivo local" { "" } else { &t.artist };
+            let _ = tx.send((key, lyrics::lrclib(artist, &t.title, "", secs)));
+            ctx.request_repaint()
+        });
+    }
     fn open_link(&mut self, s: &str) {
         if !link::fetchable(s) {
             return self.external(s);
@@ -395,6 +433,21 @@ impl App {
     }
     fn tick(&mut self, ctx: &Context) {
         self.covers.borrow_mut().poll(ctx);
+        if self.tab == LYRICS && !self.now.title.is_empty() && self.now.uri != self.lyrics_uri {
+            self.want_lyrics()
+        }
+        while let Ok((key, res)) = self.lyrics_rx.try_recv() {
+            if key == self.lyrics_key {
+                match res {
+                    Ok(Some(l)) => {
+                        self.lyrics_note.clear();
+                        self.lyrics = Some(l)
+                    }
+                    Ok(None) => self.lyrics_note = "Nenhuma letra encontrada para esta faixa.".into(),
+                    Err(e) => self.lyrics_note = e,
+                }
+            }
+        }
         while let Ok(res) = self.fetch_rx.try_recv() {
             self.fetching = false;
             match res {
@@ -455,6 +508,20 @@ impl App {
                             "Abra o Spotify em um dispositivo e clique em Atualizar.".into()
                     } else {
                         self.status.clear()
+                    }
+                }
+                Ok(Reply::Lyrics(key, found)) => {
+                    if key == self.lyrics_key {
+                        match found {
+                            Some(l) => {
+                                self.lyrics_note.clear();
+                                self.lyrics = Some(l)
+                            }
+                            None => {
+                                let t = self.now.clone();
+                                self.lrclib(key, t)
+                            }
+                        }
                     }
                 }
                 Ok(Reply::Changed) => {
