@@ -65,7 +65,9 @@ pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
             link: None,
         };
         for job in rx {
-            let result = api.process(job);
+            // Um panic na thread não pode deixar a interface esperando para sempre.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| api.process(job)))
+                .unwrap_or_else(|_| Err("Erro interno ao falar com o Spotify. Tente novamente.".into()));
             if out.send(result).is_err() {
                 break;
             }
@@ -143,9 +145,10 @@ impl Session {
             .get_access_token()
             .map_err(|_| "Login cancelado ou recusado pelo Spotify.")?;
         let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-        let account = Account::new(config, None);
-        let spirc = rt
+        let (account, spirc) = rt
             .block_on(async {
+                // Session::new exige um runtime tokio ativo.
+                let account = Account::new(config, None);
                 let mixer: Arc<dyn Mixer> = Arc::new(SoftMixer::open(MixerConfig::default())?);
                 let backend = audio_backend::find(None).ok_or("Nenhuma saída de áudio disponível.")
                     .map_err(librespot_core::Error::unavailable)?;
@@ -169,7 +172,7 @@ impl Session {
                 )
                 .await?;
                 tokio::spawn(task);
-                Ok::<_, librespot_core::Error>(spirc)
+                Ok::<_, librespot_core::Error>((account, spirc))
             })
             .map_err(|e| format!("Falha ao registrar o dispositivo Fastify: {e}"))?;
         let device = account.device_id().to_owned();

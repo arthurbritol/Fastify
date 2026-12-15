@@ -1,4 +1,4 @@
-### Fastify 1.1 • Rust para Windows x64
+### Fastify 1.1.1 • Rust para Windows x64
 
 Baixe **Fastify.exe**. Interface egui nativa, áudio local por Rodio e biblioteca SQLite. O WebView2 deixou de ser necessário. Arraste arquivos MP3, WAV, FLAC ou OGG ou selecione uma das demonstrações.
 
