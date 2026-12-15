@@ -125,11 +125,13 @@ struct App {
     autostart: bool,
     quitting: bool,
     start_minimized: bool,
+    booted: Instant,
     desktop: Option<desktop::Desktop>,
 }
 impl App {
     fn new(ctx: &Context, db: Library, capture: bool) -> Self {
         let (tx, rx) = spotify::worker(ctx.clone());
+        let marker = log::data_dir().join("desktop.starting");
         let (fetch_tx, fetch_rx) = std::sync::mpsc::channel();
         let (lyrics_tx, lyrics_rx) = std::sync::mpsc::channel();
         let theme = THEMES
@@ -194,12 +196,33 @@ impl App {
             autostart: false,
             quitting: false,
             start_minimized: std::env::args().any(|s| s == "--minimizado"),
-            desktop: if capture { None } else { desktop::start(ctx) },
+            desktop: if capture || marker.exists() {
+                if marker.exists() {
+                    log::line("desktop: integração desativada porque a execução anterior fechou durante a inicialização");
+                }
+                None
+            } else {
+                // Se o app fechar antes do marcador sair, a próxima execução não liga
+                // a bandeja nem as teclas de mídia. Assim um problema nativo não prende o usuário.
+                let _ = std::fs::write(&marker, "");
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| desktop::start(ctx))).ok().flatten()
+            },
+            booted: Instant::now(),
         };
         s.accent = u32::from_str_radix(&s.db.pref("accent"), 16)
             .map(|n| [(n >> 16) as u8, (n >> 8) as u8, n as u8])
             .unwrap_or(s.accent);
         dsp::load(&s.db.pref("eq"));
+        if !capture {
+            if let Some(c) = log::last_crash() {
+                s.status = format!("O Fastify fechou com erro na última vez ({c}). Detalhes em Ajustes > Registro.");
+            }
+            if log::data_dir().join("spotify").join("credentials.json").exists() {
+                s.busy = true;
+                s.status = "Reconectando ao Spotify…".into();
+                s.send(Job::Resume)
+            }
+        }
         s.tray = s.db.pref("tray") == "1";
         s.autostart = s.db.pref("autostart") == "1";
         s.navigate(HOME, 0);
@@ -496,6 +519,12 @@ impl App {
     }
     fn tick(&mut self, ctx: &Context) {
         self.covers.borrow_mut().poll(ctx);
+        if self.booted.elapsed() < Duration::from_secs(6) {
+            ctx.request_repaint_after(Duration::from_secs(7))
+        }
+        if self.booted.elapsed() > Duration::from_secs(6) {
+            let _ = std::fs::remove_file(log::data_dir().join("desktop.starting"));
+        }
         if std::mem::take(&mut self.start_minimized) {
             ctx.send_viewport_cmd(ViewportCommand::Minimized(true))
         }
@@ -675,6 +704,9 @@ impl App {
 }
 fn main() -> eframe::Result {
     let capture = std::env::args().any(|s| s == "--smoke");
+    if !capture {
+        log::install_panic_hook()
+    }
     let db = Library::open(
         if capture {
             PathBuf::from(":memory:")

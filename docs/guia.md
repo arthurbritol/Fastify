@@ -54,6 +54,10 @@ O **Equalizador** tem 10 bandas de 31 Hz a 16 kHz, de -12 a +12 dB, e predefini�
 
 Em **Ajustes** você escolhe o tema (Violeta, Mar, Sol, Escuro, Claro, Sistema ou Personalizado, com cor de destaque), liga a bandeja e o início com o Windows. Com a bandeja ligada, fechar a janela a minimiza e a música continua; o menu do ícone tem Abrir, Tocar ou pausar, Próxima, Anterior e Sair. As teclas de mídia tocam, pausam e trocam de faixa com a janela em segundo plano. Se outro programa já usa uma tecla, essa tecla não funciona no Fastify.
 
+## Sessão do Spotify e registro de erros
+
+O login fica salvo em `%LOCALAPPDATA%\Fastify\spotify` (credenciais reutilizáveis do librespot e o token de renovação), em texto, na sua conta do Windows. **Sair da conta** apaga esses arquivos. Erros e falhas vão para `%LOCALAPPDATA%\Fastify\fastify.log`; envie esse arquivo ao relatar um problema.
+
 ## Capas
 
 As capas de faixas e playlists do Spotify e as miniaturas dos links aparecem na lista e no player. Elas são baixadas em segundo plano. Sem imagem, o disco desenhado continua como substituto.

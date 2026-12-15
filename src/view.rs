@@ -123,7 +123,7 @@ impl App {
                     ui.label(RichText::new("Fastify").strong().size(26.));
                 });
                 ui.add_space(28.);
-                ScrollArea::vertical().max_height((ui.available_height() - 96.).max(120.)).show(ui, |ui| {
+                ScrollArea::vertical().max_height((ui.available_height() - 84.).max(120.)).show(ui, |ui| {
                 for (section, tabs) in [
                     ("BIBLIOTECA", vec![HOME, MINE, DEMO, LINKS]),
                     ("SOM", vec![LYRICS, EQ, VIS, SETTINGS]),
@@ -133,7 +133,7 @@ impl App {
                     ui.add_space(8.);
                     for tab in tabs {
                         let (r, res) =
-                            ui.allocate_exact_size(vec2(ui.available_width(), 32.), Sense::click());
+                            ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::click());
                         let active = self.tab == tab;
                         if active || res.hovered() {
                             ui.painter().rect_filled(r, 8, p.card);
@@ -159,7 +159,7 @@ impl App {
                             self.navigate(tab, 0)
                         }
                     }
-                    ui.add_space(18.);
+                    ui.add_space(10.);
                 }
                 });
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
@@ -462,6 +462,12 @@ impl App {
         if ui.checkbox(&mut self.autostart, "Iniciar com o Windows, minimizado").changed() {
             let _ = self.db.set("autostart", if self.autostart { "1" } else { "0" });
             desktop::autostart(self.autostart)
+        }
+        ui.add_space(18.);
+        ui.label(RichText::new("Registro").strong().size(16.));
+        ui.colored_label(p.muted, format!("Erros ficam em {}", log::path().display()));
+        if ui.button("Abrir a pasta do registro").clicked() {
+            let _ = webbrowser::open(&log::data_dir().to_string_lossy());
         }
         ui.add_space(6.);
         ui.colored_label(

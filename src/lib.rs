@@ -1,5 +1,6 @@
 pub mod dsp;
 pub mod link;
+pub mod log;
 pub mod lyrics;
 pub mod spotify;
 use rodio::{Decoder, OutputStream, Sink, Source};

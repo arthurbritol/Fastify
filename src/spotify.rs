@@ -2,7 +2,8 @@
 use crate::Track;
 use librespot_connect::{ConnectConfig, Spirc};
 use librespot_core::{
-    authentication::Credentials, config::DeviceType, config::SessionConfig,
+    authentication::Credentials,
+    cache::Cache, config::DeviceType, config::SessionConfig,
     session::Session as Account,
 };
 use librespot_oauth::OAuthClientBuilder;
@@ -39,6 +40,7 @@ const SCOPES: &[&str] = &[
 type R<T> = Result<T, String>;
 pub enum Job {
     Login,
+    Resume,
     Logout,
     Devices,
     Status,
@@ -49,6 +51,24 @@ pub enum Job {
     Lyrics(u64, Track),
     Enqueue(String, String),
     AddToPlaylist(String, String),
+}
+impl Job {
+    fn label(&self) -> &'static str {
+        match self {
+            Job::Login => "login",
+            Job::Resume => "resume",
+            Job::Logout => "logout",
+            Job::Devices => "devices",
+            Job::Status => "status",
+            Job::Browse(..) => "browse",
+            Job::Videos(..) => "videos",
+            Job::Play(..) => "play",
+            Job::Control(..) => "control",
+            Job::Lyrics(..) => "lyrics",
+            Job::Enqueue(..) => "queue",
+            Job::AddToPlaylist(..) => "playlist",
+        }
+    }
 }
 pub enum Reply {
     Connected(String),
@@ -63,7 +83,7 @@ pub enum Reply {
     Lyrics(u64, Option<crate::lyrics::Lyrics>),
 }
 pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
-    let (tx, rx) = channel();
+    let (tx, rx) = channel::<Job>();
     let (out, events) = channel();
     thread::spawn(move || {
         let mut api = Session {
@@ -77,8 +97,12 @@ pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
         };
         for job in rx {
             // Um panic na thread não pode deixar a interface esperando para sempre.
+            let label = job.label();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| api.process(job)))
                 .unwrap_or_else(|_| Err("Erro interno ao falar com o Spotify. Tente novamente.".into()));
+            if let Err(e) = &result {
+                crate::log::line(&format!("spotify {label}: {e}"))
+            }
             if out.send(result).is_err() {
                 break;
             }
@@ -105,6 +129,16 @@ impl Sink for FxSink {
         }
         self.0.write(packet, converter)
     }
+}
+fn refresh_path() -> std::path::PathBuf {
+    crate::log::data_dir().join("spotify").join("refresh_token")
+}
+fn save_refresh(token: &str) {
+    let path = refresh_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, token);
 }
 fn error(e: ureq::Error) -> String {
     match e {
@@ -181,21 +215,42 @@ pub fn track(v: &V) -> Option<Track> {
     })
 }
 impl Session {
-    fn connect(&mut self) -> R<String> {
+    /// `resume`: usa a sessão salva em vez de pedir o login no navegador.
+    fn connect(&mut self, resume: bool) -> R<String> {
         self.link = None;
         let config = SessionConfig::default();
-        let oauth = OAuthClientBuilder::new(&config.client_id, REDIRECT, SCOPES.to_vec())
-            .open_in_browser()
-            .with_custom_message("Volte ao Fastify. Pode fechar esta aba.")
-            .build()
-            .map_err(|_| "Não foi possível iniciar o login. Feche a versão antiga e tente de novo.")?
-            .get_access_token()
-            .map_err(|_| "Login cancelado ou recusado pelo Spotify.")?;
+        let cache = Cache::new(Some(crate::log::data_dir().join("spotify")), None, None, None).ok();
+        let credentials = if resume {
+            cache
+                .as_ref()
+                .and_then(|c| c.credentials())
+                .ok_or("Nenhuma sessão salva do Spotify.")?
+        } else {
+            crate::log::line("login: aguardando o navegador");
+            let oauth = OAuthClientBuilder::new(&config.client_id, REDIRECT, SCOPES.to_vec())
+                .open_in_browser()
+                .with_custom_message("Volte ao Fastify. Pode fechar esta aba.")
+                .build()
+                .map_err(|e| {
+                    crate::log::line(&format!("login: oauth build {e}"));
+                    "Não foi possível iniciar o login. Feche a versão antiga e tente de novo."
+                })?
+                .get_access_token()
+                .map_err(|e| {
+                    crate::log::line(&format!("login: token {e}"));
+                    "Login cancelado ou recusado pelo Spotify."
+                })?;
+            crate::log::line("login: token recebido");
+            self.access = oauth.access_token.clone();
+            self.expiry = oauth.expires_at.checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+            save_refresh(&oauth.refresh_token);
+            Credentials::with_access_token(oauth.access_token)
+        };
         let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
         let (account, spirc) = rt
             .block_on(async {
                 // Session::new exige um runtime tokio ativo.
-                let account = Account::new(config, None);
+                let account = Account::new(config, cache);
                 let mixer: Arc<dyn Mixer> = Arc::new(SoftMixer::open(MixerConfig::default())?);
                 let backend = audio_backend::find(None).ok_or("Nenhuma saída de áudio disponível.")
                     .map_err(librespot_core::Error::unavailable)?;
@@ -213,7 +268,7 @@ impl Session {
                 let (spirc, task) = Spirc::new(
                     connect,
                     account.clone(),
-                    Credentials::with_access_token(oauth.access_token),
+                    credentials,
                     player,
                     mixer,
                 )
@@ -221,11 +276,23 @@ impl Session {
                 tokio::spawn(task);
                 Ok::<_, librespot_core::Error>((account, spirc))
             })
-            .map_err(|e| format!("Falha ao registrar o dispositivo Fastify: {e}"))?;
+            .map_err(|e| {
+                crate::log::line(&format!("spirc: {e}"));
+                if resume {
+                    // A sessão salva não vale mais: um novo login resolve.
+                    let _ = std::fs::remove_file(crate::log::data_dir().join("spotify").join("credentials.json"));
+                    "A sessão salva do Spotify expirou. Entre novamente.".to_owned()
+                } else {
+                    format!("Falha ao registrar o dispositivo Fastify: {e}")
+                }
+            })?;
+        crate::log::line("spirc: dispositivo registrado");
         let device = account.device_id().to_owned();
         self.link = Some(Link { rt, account, spirc });
-        self.access.clear();
-        self.expiry = Instant::now();
+        if resume {
+            self.access.clear();
+            self.expiry = Instant::now();
+        }
         Ok(device)
     }
     /// A transcrição do próprio Spotify; `None` leva o app a tentar o LRCLIB.
@@ -263,6 +330,24 @@ impl Session {
         None
     }
     fn refresh(&mut self) -> R<()> {
+        // O refresh token do login renova o token da Web API sem depender da sessão.
+        if let Some(rt) = std::fs::read_to_string(refresh_path()).ok().filter(|t| !t.trim().is_empty()) {
+            let client = SessionConfig::default().client_id;
+            match OAuthClientBuilder::new(&client, REDIRECT, SCOPES.to_vec())
+                .build()
+                .and_then(|c| c.refresh_token(rt.trim()))
+            {
+                Ok(t) => {
+                    self.access = t.access_token;
+                    self.expiry = t.expires_at.checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+                    if !t.refresh_token.is_empty() {
+                        save_refresh(&t.refresh_token)
+                    }
+                    return Ok(());
+                }
+                Err(e) => crate::log::line(&format!("token: renovação falhou: {e}")),
+            }
+        }
         let link = self.link.as_ref().ok_or("Conecte o Spotify primeiro.")?;
         let token = link
             .rt
@@ -306,12 +391,15 @@ impl Session {
                 return Ok(Reply::Videos(key, videos));
             }
             Lyrics(key, t) => return Ok(Reply::Lyrics(key, self.spotify_lyrics(&t))),
-            Login => return Ok(Reply::Connected(self.connect()?)),
+            Login => return Ok(Reply::Connected(self.connect(false)?)),
+            Resume => return Ok(Reply::Connected(self.connect(true)?)),
             Logout => {
                 if let Some(link) = self.link.take() {
                     let _ = link.spirc.shutdown();
                 }
                 self.access.clear();
+                let _ = std::fs::remove_file(crate::log::data_dir().join("spotify").join("credentials.json"));
+                let _ = std::fs::remove_file(refresh_path());
                 return Ok(Reply::LoggedOut);
             }
             _ => (),
