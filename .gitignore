@@ -1,0 +1,8 @@
+/target/
+/native.png
+/Fastify.exe
+/THIRD_PARTY.txt
+/SHA256SUMS.txt
+*.sqlite3*
+.env
+/fixtures/

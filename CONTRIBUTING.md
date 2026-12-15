@@ -1,29 +1,21 @@
 # Contribuir com o Fastify
 
-Descreva o problema ou melhoria em uma issue. Para alterações de código, envie um pull request com os passos de teste. Inclua a versão do Windows e o modo usado. Remova dados da conta, caminhos pessoais, chaves e tokens dos registros.
-
-## Desenvolvimento e publicação
-
-Requer Go 1.24.4 ou posterior e Windows x64 com WebView2. No PowerShell, dentro da pasta do projeto, execute os comandos abaixo.
+O destino de distribuição é Windows x64. Use Rust estável (1.90 ou superior), Visual Studio Build Tools com ferramentas C++ e Windows SDK. Mantenha Cargo.lock no controle de versão. O backend DX12 do wgpu 24 e gpu-allocator 0.27 precisam usar a mesma versão de windows (0.58).
 
 ```powershell
-go mod download
-go build -trimpath -ldflags="-s -w -H=windowsgui" -o Fastify.exe .
-.\Fastify.exe
+cargo fmt --check
+cargo test --locked
+cargo build --release --locked
+.\target\release\fastify.exe
 ```
 
-O modo local fica em desktop_windows.go e usa Win32, GDI e MCI. A biblioteca usa JavaScript puro incorporado ao executável Go em main.go. O WebView2 usa processos auxiliares. Não há benchmark que demonstre menor uso de memória ou CPU que o cliente oficial.
+O comando `fastify.exe --smoke` usa um banco em memória, salva native.png na pasta atual e encerra. Execute em uma pasta de teste. Para validar os decodificadores com arquivos reais, defina FASTIFY_FIXTURES para uma pasta com Faixa.mp3, Faixa.wav, Faixa.flac e Faixa.ogg estéreo a 44,1 kHz, com sinal audível por pelo menos quatro segundos. Para testar a saída, defina FASTIFY_SOUND_TEST para um arquivo curto. Para gerar os arquivos, use `python -m pip install imageio-ffmpeg` e `python fixtures.py`. Execute `cargo test --locked --test media media_files -- --ignored --nocapture` para validar os decodificadores e `cargo test --locked --test media audio_output -- --ignored` para a saída de áudio.
 
-Para testar a interface no Linux, sirva apenas o HTML em uma pasta temporária, com Python, Playwright e Chromium em /usr/bin/chromium.
+- src/main.rs mantém a navegação, o estado da reprodução e a comunicação com o worker.
+- src/view.rs contém painéis egui, controles e lista virtualizada.
+- src/lib.rs implementa áudio, SQLite e modelo de faixa.
+- src/spotify.rs implementa PKCE, Web API e consultas opcionais ao YouTube.
 
-```bash
-python -m pip install playwright
-web=$(mktemp -d)
-cp index.html "$web/"
-python -m http.server 43821 --bind 127.0.0.1 --directory "$web"
-```
+Não envie credenciais ou bibliotecas pessoais. Teste as alterações em uma conta de desenvolvimento autorizada e descreva a versão do Windows e a fonte de áudio no pull request.
 
-Em outro terminal, execute `python test.py` e `python preview.py`. O teste usa áudio local e respostas simuladas do Spotify e do YouTube. O [workflow Windows](https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml) compila o EXE e testa a janela local, captura os temas, registra a memória em repouso e verifica o carregamento da biblioteca no Windows. Para publicar uma versão, atualize `VERSION` e `RELEASE.md` no mesmo commit em main. O workflow assina o EXE com um certificado autoassinado temporário e verifica a proveniência assinada via GitHub Actions. Publica o executável, o pacote Sigstore, o hash, as capturas e os avisos de terceiros se a versão ainda não existir.
-
-
-Uso experimental pessoal sujeito às [políticas do Spotify](https://developer.spotify.com/policy), aos [termos do YouTube](https://www.youtube.com/t/terms) e aos [termos do SoundCloud](https://soundcloud.com/terms-of-use). Consulte [THIRD_PARTY.txt](THIRD_PARTY.txt) para as licenças de dependências.
+Para publicar, atualize VERSION, Cargo.toml, Cargo.lock e RELEASE.md juntos. O workflow compila, assina, verifica o EXE e publica versões inéditas de main. O script notices.py reúne as licenças disponíveis nos pacotes Rust. A versão 0.5.0 continua acessível pela tag v0.5.0.

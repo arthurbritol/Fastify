@@ -1,94 +1,55 @@
-# Guia do Fastify
+# Guia do Fastify 1.0
 
-[Voltar ao início](../README.md) · [Baixar o executável](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe)
+[Início](../README.md) · [Downloads](https://github.com/arthurbritol/Fastify/releases)
 
-## Player local
+## Verificar o download
 
-Execute `Fastify.exe --local` e arraste arquivos MP3 ou WAV para a janela. Uma nova seleção entra no fim da fila e a primeira faixa adicionada começa a tocar. Clique na barra de progresso para mudar de posição. O modo local usa os codecs do Windows e o volume do sistema. Os arquivos permanecem na pasta original. A fila e o tema local são temporários.
-
-| Atalho | Ação |
-| --- | --- |
-| Ctrl+O | Abrir um ou mais arquivos |
-| Espaço | Tocar ou pausar |
-| ← / → | Faixa anterior ou próxima |
-| T | Alternar entre Violeta, Mar e Sol |
-| B | Abrir Spotify e biblioteca |
-
-## Biblioteca completa
-
-Abra **Fastify.exe** para entrar na biblioteca. Se já estiver no player local, clique em **Spotify e biblioteca**. A reprodução local é pausada quando você abre a biblioteca pelo botão. As janelas são independentes. Feche ambas para encerrar tudo. Quem usava a versão 0.2.0 encontra a antiga lista nesta janela, no mesmo perfil do Windows.
-
-### Requisitos e primeiro acesso
-
-1. Use Windows 10 ou 11 de 64 bits (x64) com o [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Em muitos PCs ele já vem instalado.
-2. Baixe **Fastify.exe** em **Releases → Assets**. O ZIP de código-fonte é para desenvolvimento. Confira a origem e o hash antes de executar. Leia abaixo como verificar as assinaturas.
-3. Abra a biblioteca. Para experimentar sem conta, escolha **Ouvir demonstração**. Para ouvir suas músicas, clique em **Minha lista sem login → Arquivos locais** e selecione um ou mais arquivos, como MP3, WAV ou FLAC. Os formatos aceitos dependem dos codecs do WebView2.
-4. Selecione a faixa para tocar. Ajuste o tema no canto superior direito. **Sair** encerra a sessão e volta à tela inicial. Fechar a biblioteca encerra seu servidor local.
-
-Para conferir a integridade, abra o PowerShell na pasta do download e compare o resultado com [SHA256SUMS.txt](https://github.com/arthurbritol/Fastify/releases/latest/download/SHA256SUMS.txt) da mesma versão.
-
-```powershell
-Get-FileHash .\Fastify.exe -Algorithm SHA256
-```
-
-### Como verificar as assinaturas
-
-Desde a versão 0.4.0, o Fastify tem uma assinatura Authenticode autoassinada. A chave temporária é descartada ao final da etapa de assinatura. O certificado muda de uma compilação para outra e não comprova a identidade do editor perante o Windows. Não o instale como raiz confiável. O Windows pode indicar editor desconhecido ou emitir avisos do SmartScreen.
-
-Para verificar a origem no GitHub, baixe o [pacote Sigstore](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.sigstore.jsonl) da mesma release que o EXE. Em um PowerShell com [GitHub CLI](https://cli.github.com/) atualizado, execute na pasta de download o comando abaixo. Ele verifica a declaração assinada que vincula o hash do executável ao repositório.
+Baixe Fastify.exe, Fastify.sigstore.jsonl e SHA256SUMS.txt da mesma versão. Com o [GitHub CLI](https://cli.github.com/) atualizado, abra o PowerShell na pasta de download.
 
 ```powershell
 gh attestation verify Fastify.exe --repo arthurbritol/Fastify --bundle Fastify.sigstore.jsonl
+Get-FileHash .\Fastify.exe -Algorithm SHA256
 ```
 
-Se a verificação falhar, não execute o arquivo.
+Confira se a verificação associa o arquivo ao repositório e compare o hash com SHA256SUMS.txt. Se falhar, não execute. A assinatura Authenticode usa certificado temporário autoassinado. O Windows pode indicar editor desconhecido ou mostrar avisos do SmartScreen. Não instale o certificado como raiz confiável.
 
-## Conectar o Spotify
+## Biblioteca
 
-O streaming exige **Spotify Premium**, acesso ao painel de desenvolvedor, internet e suporte à reprodução protegida no WebView2. A reprodução com conta real ainda está em validação. Você pode usar os arquivos locais sem essas credenciais.
+**Início** mostra as últimas inclusões ou as três demonstrações. A janela aceita arquivos arrastados individualmente ou em lote. Também é possível abrir um arquivo por argumento, por exemplo `Fastify.exe "C:\Musicas\Artista - Faixa.mp3"`. O nome no padrão Artista - Faixa permite separar os dois campos. O player lê os arquivos do disco.
 
-1. Entre no [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) e crie um app pessoal com **Web API** e **Web Playback SDK**.
-2. Em **Redirect URIs**, adicione exatamente o endereço abaixo e salve. Use o IP indicado e mantenha a porta e o caminho.
+Em **Minha lista**, os itens ficam na ordem de inclusão, com o mais recente primeiro. Ao clicar em um arquivo, o Fastify monta a fila com o áudio local da tela. O controle de posição depende do suporte à busca temporal de cada formato. A fila não inicia links externos automaticamente.
 
-   ```text
-   http://127.0.0.1:43821/callback
-   ```
+O banco fica em `%LOCALAPPDATA%\Fastify\library.sqlite3`. Ele armazena caminhos, títulos, links, referências do Spotify, tema e Client ID. Não apague os arquivos originais. Se mover uma faixa, remova a entrada antiga e importe novamente. Para um backup, feche o programa e copie o banco e seus arquivos de música separadamente.
 
-3. Copie apenas o **Client ID** do painel, cole no Fastify e selecione **Conectar**. Nunca informe o Client Secret, a senha ou um token no aplicativo ou em uma issue.
-4. Autorize no navegador padrão, em accounts.spotify.com. Mantenha o Fastify aberto. Quando a página confirmar o retorno, feche a aba e volte ao programa.
-5. Abra **Playlists** ou **Curtidas**, ou pesquise por título e artista. Clique na playlist para tocar ou use **Ver faixas** quando permitido pela API. O Spotify pode restringir o acesso a playlists de terceiros. A fila de busca e curtidas usa as faixas reproduzíveis da página selecionada.
+### Dados da versão anterior
 
-## Buscar e ouvir
+A versão 0.5.0 armazenava sua lista em um perfil do WebView2 em `%LOCALAPPDATA%\Fastify\WebView2`. O Fastify 1.0 preserva essa pasta e não importa os dados automaticamente. Para consultar a lista antiga, use o [EXE anterior](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/Fastify.exe). Guarde as duas versões em diretórios separados e feche a anterior antes de autorizar o Spotify.
 
-Use **Ctrl+K** para focar a busca, digite o nome da música e pressione Enter. Selecione uma linha para tocar. A barra inferior reúne faixa atual, pausa, avanço, retorno, posição e volume. Ao abrir **Fila**, o app consulta o dispositivo ativo do Spotify. Clicar em uma faixa da fila inicia uma sequência com as músicas exibidas. Os resultados aparecem em páginas para limitar o uso de memória. A barra lateral continua acessível enquanto você navega.
+## Spotify Connect
 
-Em **Ouvir demonstração**, pesquise por Órbita, Maré baixa ou Luz de abril. Em **Minha lista sem login**, a busca filtra sua lista salva. Para buscar no catálogo do Spotify, conecte a conta.
+1. Acesse o [painel do Spotify](https://developer.spotify.com/dashboard) com uma conta Premium. Crie um app para uso pessoal ou use seu app existente com acesso à Web API.
+2. Adicione exatamente `http://127.0.0.1:43821/callback` como Redirect URI e salve.
+3. Em **Spotify Connect**, cole o Client ID e clique em **Conectar Spotify**. Não informe senha ou Client Secret no Fastify.
+4. Autorize em accounts.spotify.com pelo navegador padrão. Durante o login o aplicativo escuta apenas em 127.0.0.1, por até dois minutos. A sessão usa PKCE e tokens em memória.
+5. Abra o Spotify no aparelho de destino. Clique em **Atualizar dispositivos**, escolha o aparelho e pesquise uma música. **Ver reprodução atual** consulta o estado da conta. O controle de volume depende do destino.
+6. Ao terminar, use **Sair da conta**. Fechar o controle remoto não encerra necessariamente a reprodução no outro aparelho.
 
-## Quando uma música está indisponível
+Conectado, o campo de busca consulta o catálogo do Spotify. Desconectado, procura nomes da biblioteca local e das demonstrações. **Playlists**, **Curtidas** e **Fila** dependem das permissões da conta. **Faixas** pode ficar indisponível em playlists de terceiros. A reprodução de uma playlist usa o contexto do Spotify. Para faixas isoladas, o player usa a seleção e os próximos itens disponíveis da página.
 
-- O aviso **Indisponível na sua região** aparece quando o Spotify informa uma restrição de mercado. **Indisponível** indica outro impedimento ou motivo desconhecido. A ausência de aviso não garante reprodução.
-- Clique na faixa bloqueada ou em **Versões**. O Fastify consulta o Spotify por título e artista e exibe sugestões. Verifique álbum, gravação e artista antes de escolher. Uma busca sem resultados também oferece links externos.
-- **YouTube** e **SoundCloud** abrem a pesquisa no navegador padrão. A disponibilidade é determinada por cada serviço. O programa não altera a região da conta nem remove restrições de licenciamento.
-- Para receber sugestões automáticas de vídeos, ative a [YouTube Data API v3](https://developers.google.com/youtube/v3/getting-started) em um projeto pessoal e restrinja a chave a essa API. Cole a chave em **Links e ajustes**. Ao procurar versões, o app envia título e artista ao Google, com o Brasil como região de pesquisa. As consultas usam a cota do seu projeto. A chave é opcional e fica na memória da página até você sair ou fechar o aplicativo.
+## Faixas indisponíveis e links
 
-## Minha lista e privacidade
+Clique em **Versões** para procurar outra gravação ou abrir uma pesquisa no YouTube ou SoundCloud. As informações de disponibilidade vêm da API e podem estar incompletas. Não há alteração do país da conta.
 
-Use **+ Lista** nas faixas do Spotify e **+ Minha lista** nos resultados do YouTube. Para guardar um link, abra **Links e ajustes**, cole uma URL HTTPS do YouTube ou SoundCloud, dê um nome e clique em **Salvar**.
+Se quiser sugestões automáticas ao abrir **Versões**, habilite a [YouTube Data API v3](https://developers.google.com/youtube/v3/getting-started), restrinja a chave a esse serviço e cole-a em **Links**. O título e o artista serão enviados ao Google, com o Brasil como região da pesquisa. Cada busca consome cota. A chave fica na memória do aplicativo até sair do programa ou limpar o campo. Links abrem no navegador.
 
-A lista reúne as fontes em um só lugar. Arquivos locais avançam entre si. O Spotify mantém sua própria fila. Links externos abrem no serviço de origem e exigem interação lá. Não há transição automática entre serviços.
+## Problemas comuns
 
-- A biblioteca escuta apenas no endereço local 127.0.0.1, porta 43821. O login usa OAuth com PKCE. O token de renovação permanece na sessão da janela.
-- Tema, Client ID, lista e cópias dos áudios importados ficam no perfil WebView2 em `%LOCALAPPDATA%\Fastify\WebView2`. Reserve espaço para os arquivos. **Remover** apaga a cópia da biblioteca e preserva o original.
-- A lista é compartilhada por quem usa o mesmo perfil do Windows, inclusive após **Sair**. Para apagar todos os dados locais, feche o programa e exclua apenas essa pasta do Fastify. Antes, confirme que tem os arquivos originais.
-- O aplicativo não modifica a instalação oficial do Spotify. Para atualizar, feche as duas janelas e substitua o EXE pela nova versão.
-
-## Solução de problemas
-
-| Sintoma | O que conferir |
+| Sintoma | O que verificar |
 | --- | --- |
-| Janela não abre ou fica em branco | Atualize o WebView2 Runtime e confira se outra instância está usando a porta 43821. |
-| Redirect URI inválida | Confira o endereço completo acima, sem barra final. |
-| Spotify 403 ou falha de reprodução | Confira Premium, permissões do app, suporte a conteúdo protegido e acesso da conta ao modo de desenvolvimento. |
-| Spotify 429 | Aguarde antes de tentar novamente. A API limitou as consultas. |
-| Não aparecem sugestões de vídeos | Confira a chave, a API ativada e a cota do Google. Os links de busca funcionam sem chave. |
+| Sem saída local | Confira o dispositivo de áudio padrão e o formato do arquivo |
+| Janela não abre | Confira Windows x64, drivers de vídeo e suporte a DirectX 12 |
+| Porta ocupada | Feche a versão anterior ou outra tentativa de login na porta 43821 |
+| Dispositivo ausente | Inicie uma faixa no Spotify oficial no aparelho de destino e atualize a lista |
+| Spotify 403 ou 429 | Confira plano e permissões ou aguarde o limite de requisições ser restabelecido |
 
+Ao [relatar um problema](https://github.com/arthurbritol/Fastify/issues), remova dados pessoais, tokens, códigos de acesso e chaves.
