@@ -29,6 +29,10 @@ func warn(msg string) {
 
 func main() {
 	runtime.LockOSThread()
+	if len(os.Args) < 2 || (os.Args[1] != "--library" && os.Args[1] != "--smoke") {
+		desktop()
+		return
+	}
 	l, e := net.Listen("tcp", host)
 	if e != nil {
 		warn("A porta 43821 está ocupada. Verifique se o Fastify já está aberto.")
