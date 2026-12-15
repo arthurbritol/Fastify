@@ -109,13 +109,13 @@ impl App {
                 ui.add_space(28.);
                 for (section, tabs) in [
                     ("BIBLIOTECA", vec![HOME, MINE, DEMO, LINKS, LYRICS]),
-                    ("SPOTIFY", vec![PLAYLISTS, LIKED, QUEUE, ACCOUNT]),
+                    ("SPOTIFY", vec![PLAYLISTS, ALBUMS, ARTISTS, SHOWS, LIKED, QUEUE, ACCOUNT]),
                 ] {
                     ui.label(RichText::new(section).size(11.).color(p.muted));
                     ui.add_space(8.);
                     for tab in tabs {
                         let (r, res) =
-                            ui.allocate_exact_size(vec2(ui.available_width(), 36.), Sense::click());
+                            ui.allocate_exact_size(vec2(ui.available_width(), 32.), Sense::click());
                         let active = self.tab == tab;
                         if active || res.hovered() {
                             ui.painter().rect_filled(r, 8, p.card);
@@ -394,6 +394,7 @@ impl App {
     }
     fn rows(&mut self, ui: &mut Ui, p: Palette) {
         let mut action = None;
+        let mut add_to = String::new();
         let mine = self.tab == MINE;
         if self.rows.is_empty() {
             if self.status.is_empty() {
@@ -431,7 +432,7 @@ impl App {
                     let end = r.right();
                     let middle = r.center().y;
                     let mut play = r;
-                    play.max.x -= 218.;
+                    play.max.x -= 290.;
                     let response = ui
                         .interact(play, Id::new(("track", i)), Sense::click())
                         .on_hover_cursor(CursorIcon::PointingHand);
@@ -464,8 +465,8 @@ impl App {
                     );
                     let duration = if t.ms > 0 {
                         time(t.ms)
-                    } else if t.playlist() {
-                        "Playlist".into()
+                    } else if t.context() {
+                        t.kind().into()
                     } else if t.remote() {
                         "Spotify".into()
                     } else {
@@ -473,7 +474,7 @@ impl App {
                     };
                     line(
                         ui.painter(),
-                        pos2(end - 211., middle),
+                        pos2(end - 283., middle),
                         &duration,
                         12.,
                         p.muted,
@@ -485,12 +486,54 @@ impl App {
                         && ui
                             .put(
                                 Rect::from_center_size(pos2(end - 114., middle), vec2(74., 29.)),
-                                Button::new(if t.playlist() { "Faixas" } else { "Versões" }),
+                                Button::new(if t.context() { "Abrir" } else { "Versões" }),
                             )
                             .clicked()
                     {
                         action = Some((i, 1))
                     }
+                    if !t.context()
+                        && !t.external()
+                        && ui
+                            .put(
+                                Rect::from_center_size(pos2(end - 187., middle), vec2(60., 29.)),
+                                Button::new("+ Fila"),
+                            )
+                            .on_hover_text("Adicionar ao fim da fila")
+                            .clicked()
+                    {
+                        action = Some((i, 3))
+                    }
+                    let (link, copy) = (t.uri.clone(), format!("{} - {}", t.title, t.artist));
+                    let mine_lists = self.my_playlists.clone();
+                    let remote = t.remote() && !t.context();
+                    response.context_menu(|ui| {
+                        if !t.context() && !t.external() && ui.button("Adicionar à fila").clicked() {
+                            action = Some((i, 3));
+                            ui.close_menu()
+                        }
+                        if remote && !mine_lists.is_empty() {
+                            ui.menu_button("Adicionar à playlist", |ui| {
+                                for l in &mine_lists {
+                                    if ui.button(short(&l.title, 30)).clicked() {
+                                        action = Some((i, 100));
+                                        add_to = l.uri.rsplit(':').next().unwrap_or("").to_owned();
+                                        ui.close_menu()
+                                    }
+                                }
+                            });
+                        }
+                        if ui.button("Copiar título e artista").clicked() {
+                            ui.ctx().copy_text(copy.clone());
+                            ui.close_menu()
+                        }
+                        if t.remote() && ui.button("Copiar link").clicked() {
+                            let id = link.rsplit(':').next().unwrap_or("");
+                            let kind = link.split(':').nth(1).unwrap_or("track");
+                            ui.ctx().copy_text(format!("https://open.spotify.com/{kind}/{id}"));
+                            ui.close_menu()
+                        }
+                    });
                     if ui
                         .put(
                             Rect::from_center_size(pos2(end - 38., middle), vec2(72., 29.)),
@@ -507,10 +550,13 @@ impl App {
             let t = self.rows[i].clone();
             match a {
                 0 => self.play(i),
-                1 if t.playlist() => {
-                    self.playlist = t.uri.rsplit(':').next().unwrap_or("").into();
+                1 if t.context() => {
+                    self.playlist = t.uri.clone();
+                    self.content_cover = t.cover.clone();
                     self.navigate(CONTENT, 0)
                 }
+                3 => self.enqueue(t),
+                100 => self.send(Job::AddToPlaylist(add_to, t.uri.clone())),
                 1 => self.alternatives(t),
                 _ if mine => {
                     if self.db.remove(&t.uri).is_ok() {

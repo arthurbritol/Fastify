@@ -16,12 +16,16 @@ const HOME: &str = "Início";
 const MINE: &str = "Minha lista";
 const PLAYLISTS: &str = "Playlists";
 const LIKED: &str = "Curtidas";
+const ALBUMS: &str = "Álbuns";
+const ARTISTS: &str = "Artistas";
+const SHOWS: &str = "Podcasts";
 const SEARCH: &str = "Resultados";
 const QUEUE: &str = "Fila";
 const DEMO: &str = "Demonstração";
 const ACCOUNT: &str = "Spotify Connect";
 const LINKS: &str = "Links";
 const LYRICS: &str = "Letras";
+const PLAYLISTS_KEY: u64 = u64::MAX;
 const CONTENT: &str = "Faixas";
 const THEMES: [&str; 3] = ["Violeta", "Mar", "Sol"];
 fn encode(s: &str) -> String {
@@ -44,7 +48,18 @@ fn screen_path(name: &str, query: &str, playlist: &str, offset: usize) -> String
     match name {
         PLAYLISTS => format!("me/playlists?{tail}"),
         LIKED => format!("me/tracks?{tail}"),
-        CONTENT => format!("playlists/{}/items?{tail}", encode(playlist)),
+        ALBUMS => format!("me/albums?{tail}"),
+        ARTISTS => "me/following?type=artist&limit=50".into(),
+        SHOWS => format!("me/shows?{tail}"),
+        CONTENT => {
+            let id = encode(playlist.rsplit(':').next().unwrap_or(""));
+            match playlist.split(':').nth(1) {
+                Some("album") => format!("albums/{id}/tracks?{tail}"),
+                Some("show") => format!("shows/{id}/episodes?{tail}"),
+                Some("artist") => format!("artists/{id}/top-tracks?market=from_token"),
+                _ => format!("playlists/{id}/items?{tail}"),
+            }
+        }
         QUEUE => "me/player/queue".into(),
         _ => format!("search?type=track&q={}&{tail}", encode(query)),
     }
@@ -97,6 +112,8 @@ struct App {
     lyrics_tx: Sender<(u64, Result<Option<lyrics::Lyrics>, String>)>,
     lyrics_rx: Receiver<(u64, Result<Option<lyrics::Lyrics>, String>)>,
     lyrics_line: Option<usize>,
+    my_playlists: Vec<Track>,
+    content_cover: String,
 }
 impl App {
     fn new(ctx: &Context, db: Library, capture: bool) -> Self {
@@ -156,6 +173,8 @@ impl App {
             lyrics_tx,
             lyrics_rx,
             lyrics_line: None,
+            my_playlists: vec![],
+            content_cover: String::new(),
         };
         s.navigate(HOME, 0);
         let paths = std::env::args_os()
@@ -306,7 +325,7 @@ impl App {
             self.queue.clear();
             let uris = self.rows[i..]
                 .iter()
-                .filter(|x| x.remote() && !x.blocked && !x.playlist())
+                .filter(|x| x.remote() && !x.blocked && !x.context())
                 .take(50)
                 .map(|x| x.uri.clone())
                 .collect();
@@ -374,6 +393,24 @@ impl App {
         }
     }
     /// Links do YouTube e do SoundCloud viram áudio e tocam no Fastify; o resto abre no navegador.
+    fn enqueue(&mut self, t: Track) {
+        if t.context() || t.blocked || t.external() {
+            self.status = "Só faixas e episódios entram na fila.".into();
+        } else if t.remote() {
+            if self.connected {
+                self.send(Job::Enqueue(t.uri.clone(), self.device.clone()))
+            } else {
+                self.navigate(ACCOUNT, 0)
+            }
+        } else {
+            if self.queue.is_empty() && self.now.uri != t.uri && !self.now.title.is_empty() && !self.now.remote() {
+                self.queue.push(self.now.clone());
+                self.index = 0
+            }
+            self.queue.push(t);
+            self.status = "Adicionada à fila.".into()
+        }
+    }
     fn want_lyrics(&mut self) {
         let t = self.now.clone();
         self.lyrics_uri = t.uri.clone();
@@ -481,9 +518,11 @@ impl App {
                     self.device = device;
                     self.busy = false;
                     self.status = "Spotify conectado. O Fastify é o dispositivo de reprodução.".into();
-                    self.send(Job::Devices)
+                    self.send(Job::Devices);
+                    self.send(Job::Browse(PLAYLISTS_KEY, "me/playlists?limit=50".into()))
                 }
                 Ok(Reply::LoggedOut) => {
+                    self.my_playlists.clear();
                     self.connected = false;
                     self.devices.clear();
                     self.device.clear();
@@ -494,8 +533,17 @@ impl App {
                     }
                     self.navigate(HOME, 0)
                 }
-                Ok(Reply::List(k, tracks, next)) => {
+                Ok(Reply::List(PLAYLISTS_KEY, tracks, _)) => self.my_playlists = tracks,
+                Ok(Reply::Queued) => self.status = "Adicionada à fila.".into(),
+                Ok(Reply::AddedToPlaylist) => self.status = "Adicionada à playlist.".into(),
+                Ok(Reply::List(k, mut tracks, next)) => {
                     if k == self.version {
+                        // Faixas de álbum não trazem capa própria.
+                        if self.tab == CONTENT {
+                            for t in tracks.iter_mut().filter(|t| t.cover.is_empty()) {
+                                t.cover = self.content_cover.clone()
+                            }
+                        }
                         self.rows = tracks;
                         self.next = next;
                         self.status.clear()
@@ -615,9 +663,14 @@ mod tests {
             "search?type=track&q=Luz+%26+mar&limit=10&offset=0"
         );
         assert_eq!(
-            screen_path(CONTENT, "", "abc", 10),
+            screen_path(CONTENT, "", "spotify:playlist:abc", 10),
             "playlists/abc/items?limit=10&offset=10"
         );
+        assert_eq!(
+            screen_path(CONTENT, "", "spotify:album:xyz", 0),
+            "albums/xyz/tracks?limit=10&offset=0"
+        );
+        assert_eq!(screen_path(ALBUMS, "", "", 20), "me/albums?limit=10&offset=20");
         assert_eq!(search_key("MARÉ"), "mare");
     }
     #[test]

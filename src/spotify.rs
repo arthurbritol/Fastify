@@ -30,6 +30,9 @@ const SCOPES: &[&str] = &[
     "playlist-read-private",
     "playlist-read-collaborative",
     "user-library-read",
+    "user-follow-read",
+    "playlist-modify-private",
+    "playlist-modify-public",
 ];
 type R<T> = Result<T, String>;
 pub enum Job {
@@ -42,6 +45,8 @@ pub enum Job {
     Play(Track, String, Vec<String>),
     Control(String, String),
     Lyrics(u64, Track),
+    Enqueue(String, String),
+    AddToPlaylist(String, String),
 }
 pub enum Reply {
     Connected(String),
@@ -50,6 +55,8 @@ pub enum Reply {
     Devices(Vec<(String, String)>),
     State(Option<(Track, u64, bool)>),
     Changed,
+    Queued,
+    AddedToPlaylist,
     LoggedOut,
     Lyrics(u64, Option<crate::lyrics::Lyrics>),
 }
@@ -111,10 +118,16 @@ fn string(v: &V) -> String {
     v.as_str().unwrap_or("").into()
 }
 pub fn track(v: &V) -> Option<Track> {
-    let t = v.get("item").or(v.get("track")).unwrap_or(v);
+    // Itens de biblioteca vêm embrulhados (`added_at` + `album`/`show`/`track`/`item`).
+    let wrapped = v.get("added_at").is_some();
+    let t = v
+        .get("item")
+        .or(v.get("track"))
+        .or(if wrapped { v.get("album").or(v.get("show")) } else { None })
+        .unwrap_or(v);
     let uri = string(&t["uri"]);
-    let playlist = uri.starts_with("spotify:playlist:");
-    if !playlist && !uri.starts_with("spotify:track:") {
+    let kind = uri.split(':').nth(1).unwrap_or("").to_owned();
+    if !matches!(kind.as_str(), "track" | "episode" | "playlist" | "album" | "show" | "artist") {
         return None;
     }
     let mut artist = t["artists"]
@@ -124,11 +137,15 @@ pub fn track(v: &V) -> Option<Track> {
         .map(|a| string(&a["name"]))
         .collect::<Vec<_>>()
         .join(", ");
-    if playlist {
-        artist = string(&t["owner"]["display_name"])
+    match kind.as_str() {
+        "playlist" => artist = string(&t["owner"]["display_name"]),
+        "show" => artist = string(&t["publisher"]),
+        "episode" => artist = string(&t["show"]["publisher"]),
+        "artist" => artist = "Artista".into(),
+        _ => (),
     }
     // O Spotify lista da maior para a menor; a segunda (300 px) basta e é leve.
-    let images = t["album"]["images"].as_array().or(t["images"].as_array());
+    let images = t["album"]["images"].as_array().or(t["images"].as_array()).or(t["show"]["images"].as_array());
     let cover = images
         .and_then(|i| i.get(1).or(i.first()))
         .map(|i| string(&i["url"]))
@@ -302,10 +319,15 @@ impl Session {
         match job {
             Browse(key, path) => {
                 let v = get(&path)?;
-                let p = v.get("tracks").filter(|x| x.is_object()).unwrap_or(&v);
+                let p = v
+                    .get("tracks")
+                    .filter(|x| x.is_object())
+                    .or(v.get("artists").filter(|x| x.is_object()))
+                    .unwrap_or(&v);
                 let list = p
                     .get("items")
                     .or(p.get("queue"))
+                    .or(v.get("tracks"))
                     .and_then(V::as_array)
                     .into_iter()
                     .flatten()
@@ -336,7 +358,7 @@ impl Session {
                 })))
             }
             Play(t, device, uris) => {
-                let body = if t.playlist() {
+                let body = if t.context() {
                     json!({"context_uri":t.uri})
                 } else {
                     json!({"uris":uris})
@@ -350,6 +372,26 @@ impl Session {
                 }
                 req.send_json(body).map_err(error)?;
                 Ok(Reply::Changed)
+            }
+            Enqueue(uri, device) => {
+                let mut req = self
+                    .http
+                    .post(&format!("{base}me/player/queue"))
+                    .set("Authorization", &auth)
+                    .query("uri", &uri);
+                if !device.is_empty() {
+                    req = req.query("device_id", &device)
+                }
+                req.call().map_err(error)?;
+                Ok(Reply::Queued)
+            }
+            AddToPlaylist(playlist, uri) => {
+                self.http
+                    .post(&format!("{base}playlists/{playlist}/tracks"))
+                    .set("Authorization", &auth)
+                    .send_json(json!({"uris":[uri]}))
+                    .map_err(error)?;
+                Ok(Reply::AddedToPlaylist)
             }
             Control(path, device) => {
                 let method = if path == "next" || path == "previous" {

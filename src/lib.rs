@@ -24,6 +24,21 @@ impl Track {
     pub fn playlist(&self) -> bool {
         self.uri.starts_with("spotify:playlist:")
     }
+    /// Playlist, álbum, podcast ou artista: abre uma lista e toca como contexto.
+    pub fn context(&self) -> bool {
+        ["playlist", "album", "show", "artist"]
+            .iter()
+            .any(|k| self.uri.starts_with(&format!("spotify:{k}:")))
+    }
+    pub fn kind(&self) -> &'static str {
+        match self.uri.split(':').nth(1) {
+            Some("playlist") => "Playlist",
+            Some("album") => "Álbum",
+            Some("show") => "Podcast",
+            Some("artist") => "Artista",
+            _ => "",
+        }
+    }
     pub fn external(&self) -> bool {
         self.uri.starts_with("https://")
     }
