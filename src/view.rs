@@ -317,43 +317,18 @@ impl App {
             });
     }
     fn account(&mut self, ui: &mut Ui, p: Palette) {
-        ui.label("Controle a reprodução em um dispositivo com Spotify Premium.");
+        ui.label("Entre com a sua conta Spotify Premium. O Fastify toca o áudio neste computador.");
         ui.add_space(18.);
         if !self.connected {
-            ui.label("1. Crie um app pessoal no painel do Spotify e selecione Web API.");
-            ui.hyperlink_to(
-                "Abrir painel do Spotify",
-                "https://developer.spotify.com/dashboard",
-            );
-            ui.label("2. Em Redirect URIs, cadastre o endereço local abaixo.");
-            ui.horizontal(|ui| {
-                ui.monospace(spotify::CALLBACK);
-                if ui.button("Copiar").clicked() {
-                    ui.ctx().copy_text(spotify::CALLBACK.into())
-                }
-            });
-            ui.label(
-                "3. Cole o Client ID e autorize no seu navegador. Não informe o Client Secret.",
-            );
+            ui.label("O login abre o navegador, como em qualquer app do Spotify. Não é preciso criar app nem informar Client ID.");
             ui.add_space(12.);
-            ui.add(
-                TextEdit::singleline(&mut self.client)
-                    .desired_width(320.)
-                    .hint_text("Client ID"),
-            );
-            if !self.busy && btn(ui, "Conectar Spotify", 160., 40., p.a, p.dark) {
-                self.client = self.client.trim().to_owned();
-                if self.client.len() != 32 || !self.client.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    self.status = "Client ID inválido.".into()
-                } else {
-                    let _ = self.db.set("client", &self.client);
-                    self.busy = true;
-                    self.status = "Conclua o login no navegador em até dois minutos.".into();
-                    self.send(Job::Login(self.client.clone()))
-                }
+            if !self.busy && btn(ui, "Entrar com o Spotify", 180., 40., p.a, p.dark) {
+                self.busy = true;
+                self.status = "Conclua o login no navegador.".into();
+                self.send(Job::Login)
             }
         } else {
-            ui.label("Abra o Spotify no aparelho que vai tocar. Selecione o destino e escolha uma música na busca.");
+            ui.label("Escolha onde tocar. \"Fastify\" é este computador. Outros aparelhos com Spotify aberto também aparecem.");
             ui.selectable_value(&mut self.device, String::new(), "Dispositivo ativo");
             for (id, name) in &self.devices {
                 ui.selectable_value(&mut self.device, id.clone(), name);
