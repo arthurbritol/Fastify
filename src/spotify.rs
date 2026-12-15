@@ -1,21 +1,39 @@
 //! Spotify Connect. All HTTP and OAuth work stays off the UI thread.
 use crate::Track;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+use librespot_connect::{ConnectConfig, Spirc};
+use librespot_core::{
+    authentication::Credentials, config::DeviceType, config::SessionConfig,
+    session::Session as Account,
+};
+use librespot_oauth::OAuthClientBuilder;
+use librespot_playback::{
+    audio_backend,
+    config::{AudioFormat, PlayerConfig},
+    mixer::{softmixer::SoftMixer, Mixer, MixerConfig},
+    player::Player,
+};
 use serde_json::{json, Value as V};
-use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
-    net::TcpListener,
-    sync::mpsc::*,
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
-use url::Url;
+use std::sync::mpsc::*;
 
-pub const CALLBACK: &str = "http://127.0.0.1:43821/callback";
+/// Login normal da conta Spotify no navegador. Não exige Client ID do usuário.
+const REDIRECT: &str = "http://127.0.0.1:8898/login";
+const SCOPES: &[&str] = &[
+    "streaming",
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "user-read-private",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "user-library-read",
+];
 type R<T> = Result<T, String>;
 pub enum Job {
-    Login(String),
+    Login,
     Logout,
     Devices,
     Status,
@@ -25,7 +43,7 @@ pub enum Job {
     Control(String, String),
 }
 pub enum Reply {
-    Connected,
+    Connected(String),
     Videos(u64, Vec<Track>),
     List(u64, Vec<Track>, bool),
     Devices(Vec<(String, String)>),
@@ -42,10 +60,9 @@ pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
                 .timeout(Duration::from_secs(15))
                 .redirects(0)
                 .build(),
-            id: String::new(),
             access: String::new(),
-            refresh: String::new(),
             expiry: Instant::now(),
+            link: None,
         };
         for job in rx {
             let result = api.process(job);
@@ -74,61 +91,17 @@ fn error(e: ureq::Error) -> String {
     }
     .into()
 }
-fn token() -> String {
-    B64.encode(rand::random::<[u8; 32]>())
-}
-fn authorize(id: &str, verifier: &str) -> R<String> {
-    let socket = TcpListener::bind("127.0.0.1:43821")
-        .map_err(|_| "Porta 43821 ocupada. Feche a versão antiga.")?;
-    socket
-        .set_nonblocking(true)
-        .map_err(|_| "Falha na conexão local")?;
-    let state = token();
-    let mut url = Url::parse("https://accounts.spotify.com/authorize").unwrap();
-    url.query_pairs_mut().extend_pairs([
- ("client_id",id),("redirect_uri",CALLBACK),("response_type","code"),("state",&state),
- ("code_challenge_method","S256"),("code_challenge",&B64.encode(Sha256::digest(verifier.as_bytes()))),
- ("scope","user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read")]);
-    webbrowser::open(url.as_str()).map_err(|_| "Não foi possível abrir o navegador")?;
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(120) {
-        let Ok((mut conn, _)) = socket.accept() else {
-            thread::sleep(Duration::from_millis(100));
-            continue;
-        };
-        let _ = conn.set_read_timeout(Some(Duration::from_secs(2)));
-        let mut bytes = [0; 8192];
-        let n = conn.read(&mut bytes).unwrap_or_default();
-        let req = String::from_utf8_lossy(&bytes[..n]);
-        let Some(path) = req
-            .strip_prefix("GET ")
-            .and_then(|r| r.split_whitespace().next())
-            .filter(|p| p.starts_with("/callback?"))
-        else {
-            continue;
-        };
-        let Ok(u) = Url::parse(&format!("http://127.0.0.1:43821{path}")) else {
-            continue;
-        };
-        let get = |k: &str| {
-            u.query_pairs()
-                .find(|(a, _)| a == k)
-                .map(|(_, b)| b.into_owned())
-        };
-        if get("state").as_deref() != Some(state.as_str()) {
-            continue;
-        }
-        let _=conn.write_all(b"HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nVolte ao Fastify. Pode fechar esta aba.");
-        return get("code").ok_or_else(|| "Autorização cancelada".into());
-    }
-    Err("Autorização expirou. Tente novamente.".into())
+/// Dispositivo Spotify Connect do Fastify: sessão, reprodutor e laço de controle.
+struct Link {
+    rt: tokio::runtime::Runtime,
+    account: Account,
+    spirc: Spirc,
 }
 struct Session {
     http: ureq::Agent,
-    id: String,
     access: String,
-    refresh: String,
     expiry: Instant,
+    link: Option<Link>,
 }
 fn string(v: &V) -> String {
     v.as_str().unwrap_or("").into()
@@ -159,25 +132,60 @@ pub fn track(v: &V) -> Option<Track> {
     })
 }
 impl Session {
-    fn exchange(&mut self, form: &[(&str, &str)]) -> R<()> {
-        let mut fields = form.to_vec();
-        fields.push(("client_id", self.id.as_str()));
-        let v: V = self
-            .http
-            .post("https://accounts.spotify.com/api/token")
-            .send_form(&fields)
-            .map_err(error)?
-            .into_json()
-            .map_err(|_| "Resposta de login inválida")?;
-        self.access = string(&v["access_token"]);
-        if self.access.is_empty() {
-            return Err("Sem autorização".into());
-        }
-        if let Some(r) = v["refresh_token"].as_str() {
-            self.refresh = r.into()
-        }
-        self.expiry = Instant::now()
-            + Duration::from_secs(v["expires_in"].as_u64().unwrap_or(3600).saturating_sub(60));
+    fn connect(&mut self) -> R<String> {
+        self.link = None;
+        let config = SessionConfig::default();
+        let oauth = OAuthClientBuilder::new(&config.client_id, REDIRECT, SCOPES.to_vec())
+            .open_in_browser()
+            .with_custom_message("Volte ao Fastify. Pode fechar esta aba.")
+            .build()
+            .map_err(|_| "Não foi possível iniciar o login. Feche a versão antiga e tente de novo.")?
+            .get_access_token()
+            .map_err(|_| "Login cancelado ou recusado pelo Spotify.")?;
+        let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+        let account = Account::new(config, None);
+        let spirc = rt
+            .block_on(async {
+                let mixer: Arc<dyn Mixer> = Arc::new(SoftMixer::open(MixerConfig::default())?);
+                let backend = audio_backend::find(None).ok_or("Nenhuma saída de áudio disponível.")
+                    .map_err(librespot_core::Error::unavailable)?;
+                let player = Player::new(
+                    PlayerConfig::default(),
+                    account.clone(),
+                    mixer.get_soft_volume(),
+                    move || backend(None, AudioFormat::default()),
+                );
+                let connect = ConnectConfig {
+                    name: "Fastify".into(),
+                    device_type: DeviceType::Computer,
+                    ..ConnectConfig::default()
+                };
+                let (spirc, task) = Spirc::new(
+                    connect,
+                    account.clone(),
+                    Credentials::with_access_token(oauth.access_token),
+                    player,
+                    mixer,
+                )
+                .await?;
+                tokio::spawn(task);
+                Ok::<_, librespot_core::Error>(spirc)
+            })
+            .map_err(|e| format!("Falha ao registrar o dispositivo Fastify: {e}"))?;
+        let device = account.device_id().to_owned();
+        self.link = Some(Link { rt, account, spirc });
+        self.access.clear();
+        self.expiry = Instant::now();
+        Ok(device)
+    }
+    fn refresh(&mut self) -> R<()> {
+        let link = self.link.as_ref().ok_or("Conecte o Spotify primeiro.")?;
+        let token = link
+            .rt
+            .block_on(link.account.token_provider().get_token(&SCOPES.join(",")))
+            .map_err(|_| "Sessão expirada. Conecte novamente.")?;
+        self.access = token.access_token;
+        self.expiry = Instant::now() + token.expires_in.saturating_sub(Duration::from_secs(60));
         Ok(())
     }
     fn process(&mut self, job: Job) -> R<Reply> {
@@ -213,32 +221,21 @@ impl Session {
                     .collect();
                 return Ok(Reply::Videos(key, videos));
             }
-            Login(id) => {
-                let verifier = token();
-                let code = authorize(&id, &verifier)?;
-                self.id = id;
-                self.refresh.clear();
-                self.exchange(&[
-                    ("grant_type", "authorization_code"),
-                    ("code", &code),
-                    ("code_verifier", &verifier),
-                    ("redirect_uri", CALLBACK),
-                ])?;
-                return Ok(Reply::Connected);
-            }
+            Login => return Ok(Reply::Connected(self.connect()?)),
             Logout => {
+                if let Some(link) = self.link.take() {
+                    let _ = link.spirc.shutdown();
+                }
                 self.access.clear();
-                self.refresh.clear();
                 return Ok(Reply::LoggedOut);
             }
             _ => (),
         }
-        if self.access.is_empty() {
+        if self.link.is_none() {
             return Err("Conecte o Spotify primeiro.".into());
         }
-        if Instant::now() >= self.expiry {
-            let r = self.refresh.clone();
-            self.exchange(&[("grant_type", "refresh_token"), ("refresh_token", &r)])?
+        if self.access.is_empty() || Instant::now() >= self.expiry {
+            self.refresh()?
         }
         let base = "https://api.spotify.com/v1/";
         let auth = format!("Bearer {}", self.access);

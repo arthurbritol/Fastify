@@ -69,7 +69,6 @@ struct App {
     version: u64,
     tx: Sender<Job>,
     rx: Receiver<Result<Reply, String>>,
-    client: String,
     connected: bool,
     busy: bool,
     devices: Vec<(String, String)>,
@@ -93,11 +92,9 @@ impl App {
             .position(|t| *t == db.pref("theme"))
             .unwrap_or(0);
         let library = db.list().unwrap_or_default();
-        let client = db.pref("client");
         let mut s = Self {
             db,
             library,
-            client,
             rows: vec![],
             queue: vec![],
             index: 0,
@@ -373,10 +370,11 @@ impl App {
                         self.videos = items
                     }
                 }
-                Ok(Reply::Connected) => {
+                Ok(Reply::Connected(device)) => {
                     self.connected = true;
+                    self.device = device;
                     self.busy = false;
-                    self.status = "Spotify conectado. Selecione um dispositivo.".into();
+                    self.status = "Spotify conectado. O Fastify é o dispositivo de reprodução.".into();
                     self.send(Job::Devices)
                 }
                 Ok(Reply::LoggedOut) => {
