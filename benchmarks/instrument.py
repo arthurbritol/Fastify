@@ -10,6 +10,7 @@ html=Path('index.html')
 html.write_text(html.read_text().replace('</script>', '''</script><script>
 (async()=>{
  let stalls=0
+ audio.muted=true
  function report(data){fetch('/stats?data='+encodeURIComponent(JSON.stringify(data)))}
  try{
  $('offline').click()
@@ -19,7 +20,7 @@ html.write_text(html.read_text().replace('</script>', '''</script><script>
  $('files').files=dt.files
  await $('files').onchange()
  audio.addEventListener("waiting",()=>stalls++)
- setInterval(()=>report({position:audio.currentTime,paused:audio.paused,decoded:audio.webkitAudioDecodedByteCount||0,stalls,error:audio.error?.message}),250)
+ setInterval(()=>report({position:audio.currentTime,paused:audio.paused,decoded:audio.webkitAudioDecodedByteCount||0,stalls,error:audio.error?.message,status:msg.textContent}),250)
  setTimeout(()=>document.querySelector('.row').click(),14000)
  audio.addEventListener('timeupdate',()=>{if(audio.currentTime>=65&&!audio.paused)audio.pause()})
  }catch(e){report({failure:String(e)})}
