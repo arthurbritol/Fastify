@@ -94,6 +94,7 @@ pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
             access: String::new(),
             expiry: Instant::now(),
             link: None,
+            cache: Default::default(),
         };
         for job in rx {
             // Um panic na thread não pode deixar a interface esperando para sempre.
@@ -140,6 +141,12 @@ fn save_refresh(token: &str) {
     }
     let _ = std::fs::write(path, token);
 }
+static RETRY_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
 fn error(e: ureq::Error) -> String {
     match e {
         ureq::Error::Status(401, _) => "Sessão expirada. Conecte novamente.",
@@ -149,7 +156,18 @@ fn error(e: ureq::Error) -> String {
         ureq::Error::Status(404, _) => {
             "Dispositivo ou conteúdo indisponível. Abra o Spotify no aparelho e atualize."
         }
-        ureq::Error::Status(429, _) => "Limite do Spotify. Aguarde antes de tentar novamente.",
+        ureq::Error::Status(429, resp) => {
+            // O app usa o Client ID público do librespot, cuja cota é compartilhada.
+            // Respeita o Retry-After e não insiste enquanto ele não passa.
+            let wait = resp
+                .header("retry-after")
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(30)
+                .clamp(1, 3600);
+            RETRY_AT.store(unix() + wait, std::sync::atomic::Ordering::Relaxed);
+            crate::log::line(&format!("spotify: 429, aguardar {wait} s"));
+            return format!("Limite do Spotify. Tente de novo em {wait} s.");
+        }
         ureq::Error::Status(code, _) => {
             return format!("Spotify {code}. Confira a conta, o app e a faixa selecionada.")
         }
@@ -168,6 +186,8 @@ struct Session {
     access: String,
     expiry: Instant,
     link: Option<Link>,
+    /// Respostas de listas por caminho, para não repetir pedidos ao navegar.
+    cache: std::collections::HashMap<String, (Instant, Vec<Track>, bool)>,
 }
 fn string(v: &V) -> String {
     v.as_str().unwrap_or("").into()
@@ -407,6 +427,10 @@ impl Session {
         if self.link.is_none() {
             return Err("Conecte o Spotify primeiro.".into());
         }
+        let wait = RETRY_AT.load(std::sync::atomic::Ordering::Relaxed).saturating_sub(unix());
+        if wait > 0 {
+            return Err(format!("Limite do Spotify. Tente de novo em {wait} s."));
+        }
         if self.access.is_empty() || Instant::now() >= self.expiry {
             self.refresh()?
         }
@@ -427,13 +451,18 @@ impl Session {
         };
         match job {
             Browse(key, path) => {
+                if let Some((at, list, next)) = self.cache.get(&path) {
+                    if at.elapsed() < Duration::from_secs(120) && path != "me/player/queue" {
+                        return Ok(Reply::List(key, list.clone(), *next));
+                    }
+                }
                 let v = get(&path)?;
                 let p = v
                     .get("tracks")
                     .filter(|x| x.is_object())
                     .or(v.get("artists").filter(|x| x.is_object()))
                     .unwrap_or(&v);
-                let list = p
+                let list: Vec<Track> = p
                     .get("items")
                     .or(p.get("queue"))
                     .or(v.get("tracks"))
@@ -442,7 +471,9 @@ impl Session {
                     .flatten()
                     .filter_map(track)
                     .collect();
-                Ok(Reply::List(key, list, p["next"].is_string()))
+                let next = p["next"].is_string();
+                self.cache.insert(path, (Instant::now(), list.clone(), next));
+                Ok(Reply::List(key, list, next))
             }
             Devices => {
                 let d = get("me/player/devices")?;
@@ -500,6 +531,7 @@ impl Session {
                     .set("Authorization", &auth)
                     .send_json(json!({"uris":[uri]}))
                     .map_err(error)?;
+                self.cache.clear();
                 Ok(Reply::AddedToPlaylist)
             }
             Control(path, device) => {

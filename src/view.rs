@@ -663,6 +663,10 @@ impl App {
                             action = Some((i, 3));
                             ui.close_menu()
                         }
+                        if remote && mine_lists.is_empty() && ui.button("Carregar minhas playlists").clicked() {
+                            action = Some((i, 101));
+                            ui.close_menu()
+                        }
                         if remote && !mine_lists.is_empty() {
                             ui.menu_button("Adicionar à playlist", |ui| {
                                 for l in &mine_lists {
@@ -708,6 +712,7 @@ impl App {
                 }
                 3 => self.enqueue(t),
                 100 => self.send(Job::AddToPlaylist(add_to, t.uri.clone())),
+                101 => self.send(Job::Browse(PLAYLISTS_KEY, "me/playlists?limit=50".into())),
                 1 => self.alternatives(t),
                 _ if mine => {
                     if self.db.remove(&t.uri).is_ok() {

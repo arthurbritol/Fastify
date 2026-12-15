@@ -601,8 +601,9 @@ impl App {
                     self.device = device;
                     self.busy = false;
                     self.status = "Spotify conectado. O Fastify é o dispositivo de reprodução.".into();
-                    self.send(Job::Devices);
-                    self.send(Job::Browse(PLAYLISTS_KEY, "me/playlists?limit=50".into()))
+                    // O dispositivo é este computador; a lista de aparelhos só é pedida
+                    // quando o usuário atualiza, para poupar a cota da API.
+                    self.devices = vec![(self.device.clone(), "Fastify (este computador)".into())];
                 }
                 Ok(Reply::LoggedOut) => {
                     self.my_playlists.clear();
@@ -694,7 +695,7 @@ impl App {
             }
             if Instant::now() >= self.poll {
                 self.send(Job::Status);
-                self.poll = Instant::now() + Duration::from_secs(15)
+                self.poll = Instant::now() + Duration::from_secs(45)
             }
         }
         if self.playing || self.capture {
