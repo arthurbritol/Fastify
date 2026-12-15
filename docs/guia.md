@@ -4,7 +4,7 @@
 
 ## Player local
 
-Abra o EXE e arraste arquivos MP3 ou WAV para a janela. Uma nova seleção entra no fim da fila e a primeira faixa adicionada começa a tocar. Clique na barra de progresso para mudar de posição. O modo local usa os codecs do Windows e o volume do sistema. Os arquivos permanecem na pasta original. A fila e o tema local são temporários.
+Execute `Fastify.exe --local` e arraste arquivos MP3 ou WAV para a janela. Uma nova seleção entra no fim da fila e a primeira faixa adicionada começa a tocar. Clique na barra de progresso para mudar de posição. O modo local usa os codecs do Windows e o volume do sistema. Os arquivos permanecem na pasta original. A fila e o tema local são temporários.
 
 | Atalho | Ação |
 | --- | --- |
@@ -16,13 +16,13 @@ Abra o EXE e arraste arquivos MP3 ou WAV para a janela. Uma nova seleção entra
 
 ## Biblioteca completa
 
-Clique em **Spotify e biblioteca** ou execute `Fastify.exe --library` para ir direto à interface completa. A reprodução local é pausada quando você abre a biblioteca pelo botão. As janelas são independentes. Feche ambas para encerrar tudo. Quem usava a versão 0.2.0 encontra a antiga lista nesta janela, no mesmo perfil do Windows.
+Abra **Fastify.exe** para entrar na biblioteca. Se já estiver no player local, clique em **Spotify e biblioteca**. A reprodução local é pausada quando você abre a biblioteca pelo botão. As janelas são independentes. Feche ambas para encerrar tudo. Quem usava a versão 0.2.0 encontra a antiga lista nesta janela, no mesmo perfil do Windows.
 
 ### Requisitos e primeiro acesso
 
 1. Use Windows 10 ou 11 de 64 bits (x64) com o [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Em muitos PCs ele já vem instalado.
-2. Baixe **Fastify.exe** em **Releases → Assets**. O ZIP de código-fonte é para desenvolvimento. O executável não tem assinatura digital. Confira a origem e o hash antes de executar.
-3. Abra a biblioteca. Para experimentar sem conta, escolha **Ouvir demonstração**. Para ouvir suas músicas, clique em **Minha lista sem login → + Arquivos locais** e selecione um ou mais arquivos, como MP3, WAV ou FLAC. Os formatos aceitos dependem dos codecs do WebView2.
+2. Baixe **Fastify.exe** em **Releases → Assets**. O ZIP de código-fonte é para desenvolvimento. Confira a origem e o hash antes de executar. Leia abaixo como verificar as assinaturas.
+3. Abra a biblioteca. Para experimentar sem conta, escolha **Ouvir demonstração**. Para ouvir suas músicas, clique em **Minha lista sem login → Arquivos locais** e selecione um ou mais arquivos, como MP3, WAV ou FLAC. Os formatos aceitos dependem dos codecs do WebView2.
 4. Selecione a faixa para tocar. Ajuste o tema no canto superior direito. **Sair** encerra a sessão e volta à tela inicial. Fechar a biblioteca encerra seu servidor local.
 
 Para conferir a integridade, abra o PowerShell na pasta do download e compare o resultado com [SHA256SUMS.txt](https://github.com/arthurbritol/Fastify/releases/latest/download/SHA256SUMS.txt) da mesma versão.
@@ -30,6 +30,18 @@ Para conferir a integridade, abra o PowerShell na pasta do download e compare o 
 ```powershell
 Get-FileHash .\Fastify.exe -Algorithm SHA256
 ```
+
+### Como verificar as assinaturas
+
+Desde a versão 0.4.0, o Fastify tem uma assinatura Authenticode autoassinada. A chave temporária é descartada ao final da etapa de assinatura. O certificado muda de uma compilação para outra e não comprova a identidade do editor perante o Windows. Não o instale como raiz confiável. O Windows pode indicar editor desconhecido ou emitir avisos do SmartScreen.
+
+Para verificar a origem no GitHub, baixe o [pacote Sigstore](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.sigstore.jsonl) da mesma release que o EXE. Em um PowerShell com [GitHub CLI](https://cli.github.com/) atualizado, execute na pasta de download o comando abaixo. Ele verifica a declaração assinada que vincula o hash do executável ao repositório.
+
+```powershell
+gh attestation verify Fastify.exe --repo arthurbritol/Fastify --bundle Fastify.sigstore.jsonl
+```
+
+Se a verificação falhar, não execute o arquivo.
 
 ## Conectar o Spotify
 
@@ -46,16 +58,22 @@ O streaming exige **Spotify Premium**, acesso ao painel de desenvolvedor, intern
 4. Autorize no navegador padrão, em accounts.spotify.com. Mantenha o Fastify aberto. Quando a página confirmar o retorno, feche a aba e volte ao programa.
 5. Abra **Playlists** ou **Curtidas**, ou pesquise por título e artista. Clique na playlist para tocar ou use **Ver faixas** quando permitido pela API. O Spotify pode restringir o acesso a playlists de terceiros. A fila de busca e curtidas usa as faixas reproduzíveis da página selecionada.
 
+## Buscar e ouvir
+
+Use **Ctrl+K** para focar a busca, digite o nome da música e pressione Enter. Selecione uma linha para tocar. A barra inferior reúne faixa atual, pausa, avanço, retorno, posição e volume. Ao abrir **Fila**, o app consulta o dispositivo ativo do Spotify. Clicar em uma faixa da fila inicia uma sequência com as músicas exibidas. Os resultados aparecem em páginas para limitar o uso de memória. A barra lateral continua acessível enquanto você navega.
+
+Em **Ouvir demonstração**, pesquise por Órbita, Maré baixa ou Luz de abril. Em **Minha lista sem login**, a busca filtra sua lista salva. Para buscar no catálogo do Spotify, conecte a conta.
+
 ## Quando uma música está indisponível
 
 - O aviso **Indisponível na sua região** aparece quando o Spotify informa uma restrição de mercado. **Indisponível** indica outro impedimento ou motivo desconhecido. A ausência de aviso não garante reprodução.
 - Clique na faixa bloqueada ou em **Versões**. O Fastify consulta o Spotify por título e artista e exibe sugestões. Verifique álbum, gravação e artista antes de escolher. Uma busca sem resultados também oferece links externos.
 - **YouTube** e **SoundCloud** abrem a pesquisa no navegador padrão. A disponibilidade é determinada por cada serviço. O programa não altera a região da conta nem remove restrições de licenciamento.
-- Para receber sugestões automáticas de vídeos, ative a [YouTube Data API v3](https://developers.google.com/youtube/v3/getting-started) em um projeto pessoal e restrinja a chave a essa API. Cole a chave em **Adicionar link ou configurar busca no YouTube**. Ao procurar versões, o app envia título e artista ao Google, com o Brasil como região de pesquisa. As consultas usam a cota do seu projeto. A chave é opcional e fica na memória da página até você sair ou fechar o aplicativo.
+- Para receber sugestões automáticas de vídeos, ative a [YouTube Data API v3](https://developers.google.com/youtube/v3/getting-started) em um projeto pessoal e restrinja a chave a essa API. Cole a chave em **Links e ajustes**. Ao procurar versões, o app envia título e artista ao Google, com o Brasil como região de pesquisa. As consultas usam a cota do seu projeto. A chave é opcional e fica na memória da página até você sair ou fechar o aplicativo.
 
 ## Minha lista e privacidade
 
-Use **+ Lista** nas faixas do Spotify e **+ Minha lista** nos resultados do YouTube. Para guardar um link, expanda **Adicionar link ou configurar busca no YouTube**, cole uma URL HTTPS do YouTube ou SoundCloud, dê um nome e clique em **Salvar**.
+Use **+ Lista** nas faixas do Spotify e **+ Minha lista** nos resultados do YouTube. Para guardar um link, abra **Links e ajustes**, cole uma URL HTTPS do YouTube ou SoundCloud, dê um nome e clique em **Salvar**.
 
 A lista reúne as fontes em um só lugar. Arquivos locais avançam entre si. O Spotify mantém sua própria fila. Links externos abrem no serviço de origem e exigem interação lá. Não há transição automática entre serviços.
 

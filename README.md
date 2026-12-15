@@ -4,7 +4,7 @@
 
 <h1 align="center">Fastify</h1>
 
-<p align="center"><strong>Arraste uma música para começar a ouvir.</strong><br>Player nativo para Windows com uma biblioteca opcional para Spotify e links externos.</p>
+<p align="center"><strong>Busque uma música. Continue ouvindo enquanto navega.</strong><br>Biblioteca para Spotify e arquivos locais, com player nativo opcional para Windows.</p>
 
 <p align="center">
   <a href="https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe"><strong>Baixar Fastify.exe</strong></a> ·
@@ -19,41 +19,31 @@
   <a href="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml"><img src="https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml/badge.svg" alt="Compilação e testes no Windows"></a>
 </p>
 
-O Fastify abre direto no player local. A janela usa Go e Win32, lê MP3 e WAV da pasta original e funciona offline, sem conta. Quando você pede **Spotify e biblioteca**, o Fastify abre uma segunda janela com WebView2 para a biblioteca persistente e as integrações.
+O Fastify abre na biblioteca. Use **Ouvir demonstração** para testar a busca e os controles sem conta ou conecte o Spotify com seu Client ID. O player nativo de MP3 e WAV continua disponível com `Fastify.exe --local`.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://github.com/arthurbritol/Fastify/releases/download/v0.3.0/sol.png">
-    <img src="https://github.com/arthurbritol/Fastify/releases/download/v0.3.0/violeta.png" width="700" alt="Janela do player local com os controles de reprodução e o botão Spotify e biblioteca">
-  </picture>
-</p>
+![Busca e reprodução com dados simulados](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/tocando.png)
 
-<details>
-<summary>Ver o tema Mar</summary>
+[Busca](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/busca.png) · [Versões alternativas](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/versoes.png) · [Player nativo](https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/violeta.png)
 
-![Player local com o tema Mar](https://github.com/arthurbritol/Fastify/releases/download/v0.3.0/mar.png)
-
-</details>
+As capturas da biblioteca usam músicas fictícias e respostas simuladas. A interface usa WebView2. O SDK de áudio do Spotify é carregado somente quando você pede a reprodução.
 
 ## Ouça do seu jeito
 
 | Para fazer isso | Use |
 | --- | --- |
-| Ouvir arquivos sem importá-los | Arraste MP3 ou WAV para a janela ou pressione **Ctrl+O** |
-| Controlar a reprodução | **Espaço** para tocar ou pausar, **←** e **→** para trocar de faixa |
-| Mudar a aparência | Pressione **T** para alternar entre Violeta, Mar e Sol |
+| Ouvir arquivos sem importá-los | No modo nativo, arraste MP3 ou WAV para a janela ou pressione **Ctrl+O** |
+| Controlar o player nativo | **Espaço** para tocar ou pausar, **←** e **→** para trocar de faixa |
+| Mudar a aparência | Use o seletor na biblioteca ou **T** no modo nativo para alternar entre Violeta, Mar e Sol |
 | Guardar músicas entre sessões | **Spotify e biblioteca → Minha lista sem login** |
 | Encontrar outra gravação | **Versões** procura sugestões e oferece buscas no YouTube e SoundCloud |
 
-A fila local dura até fechar a janela. A biblioteca mantém uma lista separada, com cópias dos arquivos importados e links que abrem nos serviços de origem. [Veja onde ficam os dados](docs/guia.md#minha-lista-e-privacidade).
+A fila do player nativo dura até fechar a janela. A biblioteca mantém uma lista separada, com cópias dos arquivos importados e links que abrem nos serviços de origem. [Veja onde ficam os dados](docs/guia.md#minha-lista-e-privacidade).
 
 ## Instalação
 
-1. Baixe [Fastify.exe](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe) para **Windows 10 ou 11 x64**. O programa é portátil e o executável ainda não tem assinatura digital. [Confira o SHA-256](docs/guia.md#requisitos-e-primeiro-acesso).
-2. Abra o arquivo e clique em **+ Abrir**. Selecione uma ou mais músicas. A primeira começa a tocar.
-3. Para usar a biblioteca completa, confira se o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) está instalado. Abra **Spotify e biblioteca** ou use o atalho **B**.
-
-Já usa a versão 0.2? Feche o programa, substitua o EXE e abra **Spotify e biblioteca** para acessar sua lista anterior. Para iniciar sempre nessa janela, use `Fastify.exe --library`.
+1. Baixe [Fastify.exe](https://github.com/arthurbritol/Fastify/releases/latest/download/Fastify.exe) para **Windows 10 ou 11 x64**. Confira o [SHA-256 e a declaração assinada pelo GitHub Actions](docs/guia.md#como-verificar-as-assinaturas). O EXE usa Authenticode autoassinado. O Windows pode exibir editor desconhecido.
+2. A biblioteca requer [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Abra o programa e selecione **Ouvir demonstração**. Pesquise por “Maré” e clique na música.
+3. Para usar a biblioteca local, clique em **Sair → Minha lista sem login → Arquivos locais**.
 
 ## Conectar o Spotify
 
@@ -63,7 +53,14 @@ A reprodução com conta real ainda precisa de validação. As sugestões de ver
 
 ## Desempenho e testes
 
-Em [uma execução no Windows do GitHub Actions](https://github.com/arthurbritol/Fastify/actions/runs/49603293093), o player local usou **18,1 MiB de memória residente** (18.927.616 bytes de WorkingSet64) cinco segundos após abrir, com a fila vazia e sem processo filho do WebView2. Essa medição isolada não representa o uso durante a reprodução ou com a biblioteca aberta. Ainda não há comparação controlada com o Spotify oficial.
+Na [compilação 0.5.0 no Windows do GitHub Actions](https://github.com/arthurbritol/Fastify/actions/runs/49605434750), medimos cada janela separadamente, cinco segundos após abrir, sem login ou música tocando.
+
+| Modo | Memória residente (WorkingSet64) | Memória privada comprometida |
+| --- | ---: | ---: |
+| Biblioteca com WebView2, 7 processos | 301,8 MiB | 137,8 MiB |
+| Player nativo de MP3 e WAV | 18,1 MiB | Sem medição |
+
+A soma da memória residente pode contar páginas compartilhadas mais de uma vez. A memória privada comprometida inclui memória que pode estar fora da RAM. As duas colunas não devem ser somadas. O teste não mede o streaming e ainda não há comparação controlada com o Spotify oficial.
 
 O [teste da janela](smoke.ps1) verifica a interface e captura os três temas. O [workflow](.github/workflows/windows.yml) também testa a abertura da biblioteca. Esses testes não verificam a saída de som em hardware real.
 
@@ -73,6 +70,6 @@ O [teste da janela](smoke.ps1) verifica a interface e captura os três temas. O 
 
 ## Créditos
 
-A organização deste README e a escolha de abrir uma interface nativa por padrão foram inspiradas no [ZapFast](https://github.com/crmne/zapfast). O Fastify usa [go-webview2](https://github.com/jchv/go-webview2) na biblioteca. Consulte os [avisos de terceiros](THIRD_PARTY.txt).
+A organização deste README e a criação do modo nativo foram inspiradas no [ZapFast](https://github.com/crmne/zapfast). O Fastify usa [go-webview2](https://github.com/jchv/go-webview2) na biblioteca. Consulte os [avisos de terceiros](THIRD_PARTY.txt).
 
 Projeto independente para uso pessoal, sem vínculo com Spotify, YouTube, SoundCloud ou o framework Fastify para Node.js.

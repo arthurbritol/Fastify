@@ -23,7 +23,7 @@ cp index.html "$web/"
 python -m http.server 43821 --bind 127.0.0.1 --directory "$web"
 ```
 
-Em outro terminal, execute `python test.py`. O teste usa áudio local e respostas simuladas do Spotify e do YouTube. O [workflow Windows](https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml) compila o EXE e testa a janela local, captura os temas, registra a memória em repouso e verifica o carregamento da biblioteca no Windows. Para publicar uma versão, atualize `VERSION` e `RELEASE.md` no mesmo commit em main. O workflow publica o executável, o hash e os avisos de terceiros se a versão ainda não existir.
+Em outro terminal, execute `python test.py` e `python preview.py`. O teste usa áudio local e respostas simuladas do Spotify e do YouTube. O [workflow Windows](https://github.com/arthurbritol/Fastify/actions/workflows/windows.yml) compila o EXE e testa a janela local, captura os temas, registra a memória em repouso e verifica o carregamento da biblioteca no Windows. Para publicar uma versão, atualize `VERSION` e `RELEASE.md` no mesmo commit em main. O workflow assina o EXE com um certificado autoassinado temporário e verifica a proveniência assinada via GitHub Actions. Publica o executável, o pacote Sigstore, o hash, as capturas e os avisos de terceiros se a versão ainda não existir.
 
 
 Uso experimental pessoal sujeito às [políticas do Spotify](https://developer.spotify.com/policy), aos [termos do YouTube](https://www.youtube.com/t/terms) e aos [termos do SoundCloud](https://soundcloud.com/terms-of-use). Consulte [THIRD_PARTY.txt](THIRD_PARTY.txt) para as licenças de dependências.
