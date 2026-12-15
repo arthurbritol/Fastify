@@ -1,11 +1,14 @@
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+ b=pw.chromium.launch(executable_path=None if __import__('os').environ.get('GITHUB_ACTIONS') else '/usr/bin/chromium',args=['--no-sandbox'])
  p=b.new_page()
  p.set_default_timeout(4000)
  p.on("pageerror",lambda e: print(e))
  p.goto('http://127.0.0.1:43821')
  p.click('#demo')
+ p.fill("#search input","mare")
+ assert p.locator(".row").count()==1
+ p.fill("#search input","")
  p.wait_for_function('time.textContent==="0:01"')
  p.click('#next')
  p.wait_for_function('titleText.textContent==="Maré baixa"')

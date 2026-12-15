@@ -8,7 +8,7 @@ public class NativeWindow {
  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr key, IntPtr data);
 }
 '@
-$app = Start-Process .\Fastify.exe -PassThru
+$app = Start-Process .\Fastify.exe -ArgumentList '--local' -PassThru
 try {
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 250

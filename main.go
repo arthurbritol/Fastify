@@ -29,7 +29,7 @@ func warn(msg string) {
 
 func main() {
 	runtime.LockOSThread()
-	if len(os.Args) < 2 || (os.Args[1] != "--library" && os.Args[1] != "--smoke") {
+	if len(os.Args) >= 2 && (os.Args[1] != "--library" && os.Args[1] != "--smoke") {
 		desktop()
 		return
 	}

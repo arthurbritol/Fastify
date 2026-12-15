@@ -158,7 +158,7 @@
       box-shadow: 6px 15px 25px #130c2466;
     }
     .disc:before {
-      content: "✳";
+      content: "";
       font-size: 60px;
       color: #181322;
       border-radius: 50%;
@@ -292,6 +292,119 @@
     summary {
       cursor: pointer;
     }
+
+    footer button {
+      display: grid;
+      place-items: center;
+      height: 46px;
+      width: 46px;
+      padding: 0;
+      position: relative;
+    }
+    footer button::before {
+      content: "";
+      width: 0;
+      height: 0;
+      border-top: 8px solid transparent;
+      border-bottom: 8px solid transparent;
+      border-left: 13px solid currentColor;
+    }
+    #prev::before {
+      transform: rotate(180deg);
+    }
+    #next::after,
+    #prev::after {
+      content: "";
+      position: absolute;
+      width: 3px;
+      height: 16px;
+      background: currentColor;
+      right: 13px;
+    }
+    #prev::after {
+      left: 13px;
+    }
+    #play.playing::before {
+      border: 0;
+      border-inline: 5px solid currentColor;
+      width: 5px;
+      height: 19px;
+    }
+    .disc::before {
+      background:
+        radial-gradient(circle, #181322 9%, transparent 11%),
+        linear-gradient(45deg, var(--a), var(--b));
+    }
+    #msg:empty {
+      display: none;
+    }
+    #search {
+      flex: 1;
+      margin: 0;
+    }
+    #search button {
+      background: var(--a);
+      color: var(--bg, #101017);
+      font-weight: 600;
+    }
+    #tabs {
+      margin-bottom: 10px;
+    }
+    .card small {
+      font-size: 12px;
+    }
+    .card nav {
+      gap: 4px;
+    }
+    .card .row {
+      min-height: 44px;
+    }
+    .row em {
+      margin-top: 4px;
+    }
+    #library .card:has(.row:focus) {
+      outline: 1px solid var(--a);
+    }
+    @media (min-width: 761px) {
+      header {
+        padding: 14px 0;
+      }
+      main:has(#current:not([hidden])) {
+        grid-template-columns: 185px 1fr;
+        gap: 32px;
+        padding: 20px;
+      }
+      #art img {
+        max-height: 185px;
+        object-fit: contain;
+      }
+      #current h1 {
+        font-size: 38px;
+        margin: 9px 0;
+      }
+      #current p {
+        margin: 10px 0;
+      }
+      #hybrid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: start;
+      }
+      #hybrid details {
+        flex: 1;
+        min-width: 300px;
+        margin: 0;
+        padding: 12px 16px;
+        border: 1px solid var(--p);
+      }
+      #alternatives {
+        flex-basis: 100%;
+      }
+      footer {
+        padding: 12px 0;
+      }
+    }
   </style>
   <header>
     <strong><i>╽╿╽</i> Fastify</strong>
@@ -317,7 +430,7 @@
           href="https://developer.spotify.com/dashboard"
           target="_blank"
           rel="noopener"
-          >painel do Spotify ↗</a
+          >painel do Spotify</a
         >. Selecione Web API e Web Playback SDK. Cadastre este endereço em
         Redirect URIs e salve.
       </p>
@@ -340,15 +453,15 @@
       <small id="mode"></small>
       <h1 id="titleText">Escolha uma faixa</h1>
       <p id="artist"></p>
-      <a id="link" hidden target="_blank" rel="noopener">Abrir no Spotify ↗</a>
+      <a id="link" hidden target="_blank" rel="noopener">Abrir no Spotify</a>
     </article>
   </main>
   <p id="msg" role="status"></p>
   <section id="panel" hidden>
     <footer>
-      <button id="prev" aria-label="Anterior">⏮</button
-      ><button class="hot" id="play" aria-label="Tocar ou pausar">▶</button
-      ><button id="next" aria-label="Próxima">⏭</button
+      <button id="prev" aria-label="Anterior"></button
+      ><button class="hot" id="play" aria-label="Tocar ou pausar"></button
+      ><button id="next" aria-label="Próxima"></button
       ><span id="time">0:00</span
       ><input
         id="seek"
@@ -412,7 +525,8 @@
     </div>
     <h2 id="heading"></h2>
     <div id="library"></div>
-    <button id="more" hidden>Carregar mais</button>
+    <button id="back" hidden>Anterior</button>
+    <button id="more" hidden>Próxima página</button>
   </section>
   <script>
     const $ = (id) => document.getElementById(id),
@@ -548,14 +662,16 @@
       cursor = 0,
       mix = JSON.parse(localStorage.mix || "[]"),
       looking = 0;
-    const database = new Promise((resolve, reject) => {
-      const r = indexedDB.open("Fastify", 1);
-      r.onupgradeneeded = () => r.result.createObjectStore("files");
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    });
+    let database;
+    const openDatabase = () =>
+      (database ??= new Promise((resolve, reject) => {
+        const r = indexedDB.open("Fastify", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("files");
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+      }));
     async function fileStore(method, key, file) {
-      const db = await database;
+      const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(
           "files",
@@ -585,7 +701,7 @@
     }
     function external(parent, label, url) {
       const a = document.createElement("a");
-      a.textContent = label + " ↗";
+      a.textContent = label + "";
       a.href = url;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -750,10 +866,17 @@
     }
     async function playSpotify(x, tracks, playlist = false) {
       if (blocked(x)) return alternatives(x);
-      if (!device) throw Error("Conecte o Spotify e aguarde o player.");
+      if (!S.refresh) throw Error("Conecte o Spotify para ouvir essa faixa.");
+      if (!device) await preparePlayback();
       await player.activateElement();
       audio.pause();
       local = false;
+      if (audio.src) {
+        URL.revokeObjectURL(audio.src);
+        audio.removeAttribute("src");
+        audio.load();
+        queue = [];
+      }
       $("mode").textContent = "SPOTIFY PREMIUM";
       const playable = tracks.filter((t) => !blocked(t));
       try {
@@ -804,18 +927,26 @@
       else button(tools, "+ Lista", () => add(x));
       $("library").append(n);
     }
-    function showMix() {
+    function showMix(offset = 0) {
       version++;
       $("heading").textContent = "Minha lista";
-      $("more").hidden = true;
+      $("back").hidden = $("more").hidden = true;
       $("library").replaceChildren();
       const tracks = mix.filter((t) => !t.web && !t.file);
-      mix.forEach((x) => card(x, tracks, true));
+      offset = Math.min(
+        offset,
+        Math.max(0, Math.floor((mix.length - 1) / 20) * 20),
+      );
+      mix.slice(offset, offset + 20).forEach((x) => card(x, tracks, true));
+      $("back").hidden = !offset;
+      $("more").hidden = offset + 20 >= mix.length;
+      $("back").onclick = () => showMix(offset - 20);
+      $("more").onclick = () => showMix(offset + 20);
       message(
         mix.length ? "" : "Adicione músicas, arquivos ou links para começar.",
       );
     }
-    $("mix").onclick = showMix;
+    $("mix").onclick = () => showMix();
     $("offline").onclick = () => {
       openPlayer("MINHA LISTA");
       $("tabs").hidden = true;
@@ -885,7 +1016,7 @@
     }
     async function load(kind, q = "", offset = 0) {
       const v = ++version;
-      $("more").hidden = true;
+      $("back").hidden = $("more").hidden = true;
       message("Carregando…");
       const path =
         kind === "Faixas"
@@ -898,7 +1029,7 @@
       const result = await api(path + "limit=10&offset=" + offset);
       if (v !== version) return;
       const page = result.tracks || result;
-      if (!offset) $("library").replaceChildren();
+      $("library").replaceChildren();
       $("heading").textContent =
         kind + (q && kind !== "Faixas" ? " • " + q : "");
       const tracks = page.items
@@ -919,6 +1050,8 @@
         alternatives({ name: q, manual: true });
       }
       message($("library").children.length ? "" : "Nenhum resultado.");
+      $("back").hidden = offset === 0;
+      $("back").onclick = () => run(() => load(kind, q, offset - 10));
       $("more").hidden = !page.next;
       $("more").onclick = () => run(() => load(kind, q, offset + 10));
     }
@@ -937,7 +1070,7 @@
       );
     }
     function tick() {
-      if (!state || drag) return;
+      if (!state || drag || document.hidden) return;
       const pos = Math.min(
         state.duration,
         state.position + (state.paused ? 0 : performance.now() - stamp),
@@ -949,7 +1082,7 @@
     function update(s) {
       clearInterval(timer);
       state = s;
-      $("play").textContent = !s || s.paused ? "▶" : "Ⅱ";
+      $("play").classList.toggle("playing", Boolean(s && !s.paused));
       if (!s) return;
       stamp = performance.now();
       const x = s.track_window.current_track;
@@ -960,7 +1093,9 @@
         $("link").href =
           "https://open.spotify.com/track/" + encodeURIComponent(x.id);
         $("link").hidden = false;
-        const src = x.album?.images?.[0]?.url;
+        const src =
+          x.album?.images?.findLast((i) => i.width >= 185)?.url ||
+          x.album?.images?.[0]?.url;
         if (!src && $("art").querySelector("img")) resetArt();
         if (src && $("art").querySelector("img")?.src !== src) {
           const img = new Image();
@@ -990,37 +1125,78 @@
     };
     $("vol").oninput = () =>
       run(() => active()?.setVolume($("vol").value / 100));
-    window.onSpotifyWebPlaybackSDKReady = () => {
-      player = new Spotify.Player({
-        name: "Fastify",
-        volume: $("vol").value / 100,
-        getOAuthToken: (cb) => run(async () => cb(await auth())),
-      });
-      for (const k of [
-        "initialization_error",
-        "authentication_error",
-        "account_error",
-        "playback_error",
-      ])
-        player.addListener(k, (e) => message("Spotify • " + e.message));
-      player.addListener("ready", (e) => {
-        device = e.device_id;
-        run(() => load("Playlists"));
-      });
-      player.addListener("not_ready", () => {
-        device = null;
-        message("Player desconectado. Recarregue a página.");
-      });
-      player.addListener("player_state_changed", (s) => {
-        if (!local) update(s);
-      });
-      run(async () => {
-        if (!(await player.connect()))
-          message(
-            "Falha ao conectar. Verifique o suporte a conteúdo protegido no WebView2.",
-          );
-      });
-    };
+    let connecting;
+    function preparePlayback() {
+      if (connecting) return connecting;
+      message("Preparando áudio do Spotify…");
+      connecting = new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => fail("Tempo de conexão esgotado. Tente novamente."),
+          20000,
+        );
+        function fail(reason) {
+          clearTimeout(timer);
+          reject(Error(reason));
+        }
+        function initialize() {
+          try {
+            player = new Spotify.Player({
+              name: "Fastify",
+              volume: $("vol").value / 100,
+              getOAuthToken: (cb) => run(async () => cb(await auth())),
+            });
+            for (const k of [
+              "initialization_error",
+              "authentication_error",
+              "account_error",
+              "playback_error",
+            ])
+              player.addListener(k, (e) => {
+                message("Spotify • " + e.message);
+                if (!device) fail(e.message);
+              });
+            player.addListener("ready", (e) => {
+              device = e.device_id;
+              clearTimeout(timer);
+              resolve();
+            });
+            player.addListener("not_ready", () => {
+              device = null;
+              message("Player desconectado. Recarregue a página.");
+            });
+            player.addListener("player_state_changed", (s) => {
+              if (!local) update(s);
+            });
+            player
+              .connect()
+              .then((ok) => {
+                if (!ok)
+                  fail(
+                    "Falha na conexão. Confira o suporte a conteúdo protegido.",
+                  );
+              })
+              .catch((e) => fail(e.message));
+          } catch (e) {
+            fail(e.message);
+          }
+        }
+        if (window.Spotify) return initialize();
+        window.onSpotifyWebPlaybackSDKReady = initialize;
+        const script = document.createElement("script");
+        script.src = "https://sdk.scdn.co/spotify-player.js";
+        script.onerror = () =>
+          fail("Falha ao carregar o Spotify. Confira a conexão.");
+        document.head.append(script);
+      })
+        .catch((e) => {
+          player?.disconnect?.();
+          player = null;
+          device = null;
+          throw e;
+        })
+        .finally(() => (connecting = null));
+      return connecting;
+    }
     run(async () => {
       if (new URLSearchParams(location.search).has("state")) {
         const p = new URLSearchParams(location.search);
@@ -1038,17 +1214,24 @@
       }
       if (!S.refresh) return;
       openPlayer("SPOTIFY PREMIUM");
-      message("Conectando ao Spotify…");
-      const script = document.createElement("script");
-      script.src = "https://sdk.scdn.co/spotify-player.js";
-      script.onerror = () =>
-        message("Falha ao carregar o SDK. Verifique a conexão.");
-      document.head.append(script);
+      await load("Playlists");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.target.matches("button,input,select,textarea,a") || e.repeat)
+        return;
+      if (e.code === "Space" && state) {
+        e.preventDefault();
+        $("play").click();
+      }
+      if (e.ctrlKey && e.key.toLowerCase() === "k" && $("search").offsetWidth) {
+        e.preventDefault();
+        $("search").elements[0].focus();
+      }
     });
     $("demo").onclick = () => {
       openPlayer("DEMONSTRAÇÃO LOCAL");
       $("hybrid").hidden = true;
-      $("tabs").hidden = true;
+      $("lists").hidden = $("liked").hidden = true;
       $("heading").textContent = "Estudos sonoros";
       const audio = new Audio();
       audio.volume = 0.55;
@@ -1119,7 +1302,32 @@
         seek: (ms) => (audio.currentTime = ms / 1000),
         setVolume: (v) => (audio.volume = v),
       };
-      songs.forEach((x, i) => row(x, () => start(i)));
+      const field = $("search").elements[0];
+      field.placeholder = "Buscar entre as três faixas de demonstração";
+      field.required = false;
+      const normalize = (s) =>
+        s
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+      function filterSongs() {
+        $("library").replaceChildren();
+        songs.forEach((x, i) => {
+          if (normalize(x.name).includes(normalize(field.value.trim())))
+            row(x, () => start(i));
+        });
+        message(
+          $("library").children.length
+            ? ""
+            : "Nenhuma faixa de demonstração encontrada.",
+        );
+      }
+      $("search").onsubmit = (e) => {
+        e.preventDefault();
+        filterSongs();
+      };
+      field.oninput = filterSongs;
+      filterSongs();
       run(() => start(0));
     };
     if (location.hash === "#smoke")

@@ -1,11 +1,15 @@
-### Fastify para Windows 10/11 x64
+### Fastify para Windows x64
 
-Baixe **Fastify.exe**. As imagens PNG mostram os três temas do player nativo. O executável é portátil e não tem assinatura digital.
+Baixe **Fastify.exe**. A biblioteca abre diretamente. Selecione **Ouvir demonstração** para pesquisar e tocar três faixas locais sem login. Para iniciar o player nativo de MP3 e WAV, use `Fastify.exe --local`.
 
-- Modo local em Win32 para abrir MP3 e WAV sem iniciar WebView2. Arraste arquivos ou use Ctrl+O.
-- Espaço toca ou pausa, as setas trocam a faixa e T alterna o tema.
-- **Spotify e biblioteca** abre a interface completa em outra janela. Para abrir direto, use `Fastify.exe --library`. A lista da versão anterior continua disponível ali.
+- Busca e reprodução na mesma tela. Veja as capturas com dados simulados em busca.png, tocando.png e versoes.png.
+- O mecanismo do Spotify só é carregado ao solicitar reprodução. A paginação limita os elementos mantidos na tela.
+- Spotify Premium, Client ID próprio e WebView2 necessários para streaming. A reprodução protegida com uma conta real permanece em validação.
 
-O modo completo usa WebView2. O Spotify requer Premium e Client ID próprio. Reprodução protegida ainda sem validação com conta real. A fila do modo local é temporária.
+### Assinaturas
 
-[Guia do Fastify](https://github.com/arthurbritol/Fastify#readme)
+O EXE contém uma assinatura Authenticode autoassinada com uma chave temporária de compilação. O Windows não reconhece o editor como confiável e pode exibir avisos. Não instale certificados para contornar esses avisos. Confira a origem do executável com GitHub CLI atualizado e o arquivo Fastify.sigstore.jsonl da mesma versão.
+
+```powershell
+gh attestation verify Fastify.exe --repo arthurbritol/Fastify --bundle Fastify.sigstore.jsonl
+```

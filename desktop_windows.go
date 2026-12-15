@@ -368,7 +368,7 @@ func desktop() {
 	call(shell, "DragAcceptFiles", hwnd, 1)
 	u("ShowWindow", hwnd, 1)
 	u("UpdateWindow", hwnd)
-	if len(os.Args) > 1 {
+	if len(os.Args) > 1 && os.Args[1] != "--local" {
 		add(os.Args[1:])
 	}
 	var msg [64]byte
