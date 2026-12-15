@@ -20,11 +20,13 @@ pub enum Job {
     Devices,
     Status,
     Browse(u64, String),
+    Videos(u64, String, String),
     Play(Track, String, Vec<String>),
     Control(String, String),
 }
 pub enum Reply {
     Connected,
+    Videos(u64, Vec<Track>),
     List(u64, Vec<Track>, bool),
     Devices(Vec<(String, String)>),
     State(Option<(Track, u64, bool)>),
@@ -181,6 +183,36 @@ impl Session {
     fn process(&mut self, job: Job) -> R<Reply> {
         use Job::*;
         match job {
+            Videos(key, q, api_key) => {
+                let v: V = self
+                    .http
+                    .get("https://www.googleapis.com/youtube/v3/search")
+                    .query("part", "snippet")
+                    .query("type", "video")
+                    .query("q", &q)
+                    .query("maxResults", "5")
+                    .query("regionCode", "BR")
+                    .set("X-Goog-Api-Key", &api_key)
+                    .call()
+                    .map_err(|_| "Confira a chave e a cota da API do YouTube.")?
+                    .into_json()
+                    .map_err(|_| "Resposta inválida do YouTube")?;
+                let videos = v["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|item| {
+                        let id = item["id"]["videoId"].as_str()?;
+                        Some(Track {
+                            uri: format!("https://www.youtube.com/watch?v={id}"),
+                            title: string(&item["snippet"]["title"]),
+                            artist: string(&item["snippet"]["channelTitle"]),
+                            ..Track::default()
+                        })
+                    })
+                    .collect();
+                return Ok(Reply::Videos(key, videos));
+            }
             Login(id) => {
                 let verifier = token();
                 let code = authorize(&id, &verifier)?;

@@ -2,53 +2,33 @@ name: Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['*.go', 'smoke.ps1', 'sign.ps1', 'preview.py', 'index.html', 'go.mod', 'go.sum', 'VERSION', '.github/workflows/windows.yml']
+    branches: [main, migration/rust-native]
+    paths: ['src/**', 'Cargo.toml', 'Cargo.lock', 'native-smoke.ps1', 'sign.ps1', 'VERSION', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/cache@v4
         with:
-          go-version: stable
-      - run: go build -trimpath -ldflags="-s -w -H=windowsgui" -o Fastify.exe .
-      - name: Assinar o EXE com certificado temporário
-        run: .\sign.ps1
-      - name: Testar a janela nativa e os três temas
-        run: .\smoke.ps1
-      - name: Abrir a janela e verificar o carregamento do WebView2
-        shell: pwsh
+          path: |
+            ~/.cargo/registry
+            target/release
+          key: rust-win-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
+      - name: Assinar e testar o player nativo
         run: |
-          $app = Start-Process .\Fastify.exe -ArgumentList '--smoke' -PassThru
-          try {
-            for ($i = 0; $i -lt 60; $i++) {
-              Start-Sleep -Seconds 1
-              $app.Refresh()
-              if ($app.HasExited) { throw "Fastify encerrou durante o teste" }
-              if ($app.MainWindowTitle -eq 'Fastify - OK') { break }
-            }
-            if ($app.MainWindowTitle -ne 'Fastify - OK') { throw "Sem confirmação da interface. Título $($app.MainWindowTitle)" }
-            Start-Sleep -Seconds 5
-            $all = Get-CimInstance Win32_Process
-            $ids = @($app.Id)
-            do {
-              $children = @($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | Select-Object -ExpandProperty ProcessId)
-              $ids += $children
-            } while ($children.Count)
-            $group = Get-Process -Id $ids -ErrorAction SilentlyContinue
-            $working = ($group | Measure-Object WorkingSet64 -Sum).Sum
-            $private = ($group | Measure-Object PrivateMemorySize64 -Sum).Sum
-            Write-Host "Library idle processes=$($group.Count) working=$working private=$private"
-          } finally {
-            if (!$app.HasExited) { Stop-Process -Id $app.Id }
-          }
+          Copy-Item target/release/fastify.exe Fastify.exe
+          .\sign.ps1
+          .\native-smoke.ps1
           (Get-FileHash Fastify.exe -Algorithm SHA256).Hash.ToLower() + '  Fastify.exe' | Set-Content -Encoding ascii SHA256SUMS.txt
+      - run: python notices.py
       - uses: actions/upload-artifact@v4
         with:
           name: Fastify-Windows-x64
@@ -56,31 +36,9 @@ jobs:
             Fastify.exe
             SHA256SUMS.txt
             THIRD_PARTY.txt
-            *.png
-  preview:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: |
-          python -m pip install playwright
-          python -m playwright install chromium
-          mkdir web
-          cp index.html web/
-          python -m http.server 43821 --bind 127.0.0.1 --directory web &
-          trap 'kill $!' EXIT
-          python preview.py
-          python test.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: preview
-          path: |
-            busca.png
-            tocando.png
-            versoes.png
+            native.png
   release:
-    needs: [build, preview]
+    needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -94,9 +52,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Fastify-Windows-x64
-      - uses: actions/download-artifact@v4
-        with:
-          name: preview
       - name: Assinar a proveniência do executável
         id: provenance
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3

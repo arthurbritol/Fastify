@@ -1,14 +1,14 @@
-### Fastify para Windows x64
+### Fastify 1.0 • Rust para Windows x64
 
-Baixe **Fastify.exe**. A biblioteca abre diretamente. Selecione **Ouvir demonstração** para pesquisar e tocar três faixas locais sem login. Para iniciar o player nativo de MP3 e WAV, use `Fastify.exe --local`.
+Baixe **Fastify.exe**. Interface egui nativa, áudio local por Rodio e biblioteca SQLite. O WebView2 deixou de ser necessário. Arraste arquivos MP3, WAV, FLAC ou OGG ou selecione uma das demonstrações.
 
-- Barra de pesquisa no topo, biblioteca lateral, playlists em grade, fila do Spotify e controles fixos. Veja busca.png, tocando.png e versoes.png com dados simulados.
-- O mecanismo do Spotify só é carregado ao solicitar reprodução. A paginação limita os elementos mantidos na tela.
-- Spotify Premium, Client ID próprio e WebView2 necessários para streaming. A reprodução protegida com uma conta real permanece em validação.
+**Mudanças de compatibilidade**
 
-### Assinaturas
+- Spotify Connect controla a reprodução em um dispositivo Spotify ativo com Premium. O Fastify não recebe o streaming diretamente nesta versão. Use um celular, um alto-falante compatível ou outro cliente Spotify. O login usa Client ID próprio, navegador externo e PKCE.
+- A biblioteca começa vazia. Adicione os arquivos originais novamente. A versão anterior e o perfil WebView2 continuam disponíveis. [Versão 0.5.0](https://github.com/arthurbritol/Fastify/releases/tag/v0.5.0).
+- A integração com Spotify ainda precisa de validação com uma conta real.
 
-O EXE contém uma assinatura Authenticode autoassinada com uma chave temporária de compilação. O Windows não reconhece o editor como confiável e pode exibir avisos. Não instale certificados para contornar esses avisos. Confira a origem do executável com GitHub CLI atualizado e o arquivo Fastify.sigstore.jsonl da mesma versão.
+O certificado Authenticode é autoassinado e temporário. O Windows pode indicar editor desconhecido. Não o instale como raiz confiável. Verifique a origem pelo GitHub CLI com o pacote da mesma versão.
 
 ```powershell
 gh attestation verify Fastify.exe --repo arthurbritol/Fastify --bundle Fastify.sigstore.jsonl
