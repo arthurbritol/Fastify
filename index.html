@@ -256,6 +256,42 @@
         flex-basis: 55%;
       }
     }
+    .card {
+      display: grid;
+      gap: 8px;
+      padding: 12px;
+      background: var(--p);
+      border-radius: 18px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .card button,
+    .card small {
+      font-size: 14px;
+      letter-spacing: 0;
+      padding: 6px;
+    }
+    .card .row {
+      width: 100%;
+      min-width: 0;
+      font-size: 16px;
+    }
+    #alternatives,
+    details {
+      margin: 14px 0;
+      padding: 15px;
+      border: 1px solid var(--a);
+      border-radius: 16px;
+    }
+    #alternatives nav {
+      margin: 10px 0;
+    }
+    #alternatives button {
+      padding: 8px;
+    }
+    summary {
+      cursor: pointer;
+    }
   </style>
   <header>
     <strong><i>╽╿╽</i> Fastify</strong>
@@ -297,6 +333,7 @@
         /><button class="hot">Conectar</button>
       </form>
       <p>Use só o Client ID. Guarde o Client Secret em segredo.</p>
+      <button id="offline">Minha lista sem login</button>
       <button id="demo">Ouvir demonstração →</button>
     </article>
     <article id="current" hidden>
@@ -333,6 +370,46 @@
         /><button>Buscar</button>
       </form>
     </nav>
+
+    <div id="hybrid">
+      <nav>
+        <button id="mix">Minha lista</button
+        ><button id="import">+ Arquivos locais</button
+        ><input hidden type="file" id="files" accept="audio/*,.flac" multiple />
+      </nav>
+      <details>
+        <summary>Adicionar link ou configurar busca no YouTube</summary>
+        <form id="addlink">
+          <input
+            id="address"
+            type="url"
+            required
+            placeholder="URL do YouTube ou SoundCloud"
+          /><input id="nickname" placeholder="Nome da faixa" /><button>
+            Salvar
+          </button>
+        </form>
+        <p>
+          Os links abrem na plataforma original. Para buscar vídeos
+          automaticamente ao consultar versões, informe uma chave da YouTube
+          Data API v3. O título e o artista serão enviados ao Google. A chave
+          fica só nesta página.
+        </p>
+        <input
+          id="ytKey"
+          type="password"
+          autocomplete="off"
+          placeholder="Chave opcional do YouTube"
+        />
+      </details>
+      <aside id="alternatives" hidden>
+        <button id="closeAlt" style="float: right">Fechar</button>
+        <h3 id="query"></h3>
+        <nav id="sources"></nav>
+        <div id="spots"></div>
+        <div id="videos"></div>
+      </aside>
+    </div>
     <h2 id="heading"></h2>
     <div id="library"></div>
     <button id="more" hidden>Carregar mais</button>
@@ -383,7 +460,7 @@
         S.id = localStorage.client = $("client").value;
         S.verifier = random();
         S.nonce = random();
-        location.href =
+        const authorization =
           "https://accounts.spotify.com/authorize?" +
           new URLSearchParams({
             client_id: S.id,
@@ -400,8 +477,26 @@
             scope:
               "streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state playlist-read-private playlist-read-collaborative user-library-read",
           });
+        await openURL(authorization);
+        message("Conclua o login no navegador e volte ao Fastify.");
       });
     };
+    async function openURL(url) {
+      const r = await fetch("/open", {
+        method: "POST",
+        headers: { "X-Fastify": "1" },
+        body: new URLSearchParams({ url }),
+      });
+      if (!r.ok)
+        throw Error("Não foi possível abrir o link no navegador padrão.");
+    }
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href]");
+      if (a) {
+        e.preventDefault();
+        run(() => openURL(a.href));
+      }
+    });
     async function exchange(args) {
       const r = await fetch("https://accounts.spotify.com/api/token", {
         method: "POST",
@@ -446,7 +541,326 @@
         );
       if (!body) return r.json();
     }
-    function row(track, action) {
+    const audio = new Audio(),
+      artwork = $("art").innerHTML;
+    let local = false,
+      queue = [],
+      cursor = 0,
+      mix = JSON.parse(localStorage.mix || "[]"),
+      looking = 0;
+    const database = new Promise((resolve, reject) => {
+      const r = indexedDB.open("Fastify", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("files");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    async function fileStore(method, key, file) {
+      const db = await database;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(
+          "files",
+          method === "get" ? "readonly" : "readwrite",
+        );
+        const store = tx.objectStore("files");
+        const req = file ? store.put(file, key) : store[method](key);
+        tx.oncomplete = () => resolve(req.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+    function saveMix(items) {
+      localStorage.mix = JSON.stringify(items);
+      mix = items;
+    }
+    function add(x) {
+      if (mix.some((y) => x.uri === y.uri))
+        return message("Já está na sua lista.");
+      saveMix([...mix, x]);
+      message("Adicionada à Minha lista.");
+    }
+    function button(parent, label, fn) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.onclick = () => run(fn);
+      parent.append(b);
+    }
+    function external(parent, label, url) {
+      const a = document.createElement("a");
+      a.textContent = label + " ↗";
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.onclick = () => {
+        if (local) audio.pause();
+        else if (state && !state.paused) run(() => player.pause());
+      };
+      parent.append(a);
+    }
+    function statusOf(x) {
+      const reason = x.restrictions?.reason;
+      return reason === "market"
+        ? "Indisponível na sua região"
+        : reason || x.is_playable === false
+          ? "Indisponível"
+          : x.is_playable === true
+            ? "Disponível"
+            : "";
+    }
+    function blocked(x) {
+      return !!x.restrictions?.reason || x.is_playable === false;
+    }
+    const queryFor = (x) =>
+      [x.name, x.artists?.[0]?.name].filter(Boolean).join(" ");
+    function webLinks(parent, q) {
+      external(
+        parent,
+        "YouTube",
+        "https://www.youtube.com/results?search_query=" + encodeURIComponent(q),
+      );
+      external(
+        parent,
+        "SoundCloud",
+        "https://soundcloud.com/search/sounds?q=" + encodeURIComponent(q),
+      );
+    }
+    async function alternatives(x) {
+      const id = ++looking,
+        q = queryFor(x),
+        box = $("alternatives");
+      box.hidden = false;
+      $("query").textContent = (statusOf(x) || "Outras versões") + " • " + q;
+      const links = $("sources"),
+        spots = $("spots"),
+        videos = $("videos");
+      for (const node of [links, spots, videos]) node.replaceChildren();
+      webLinks(links, q);
+      box.scrollIntoView({ block: "nearest" });
+      const key = $("ytKey").value.trim();
+      if (key)
+        run(async () => {
+          videos.textContent = "Buscando no YouTube…";
+          try {
+            const params = new URLSearchParams({
+              part: "snippet",
+              type: "video",
+              regionCode: "BR",
+              maxResults: 4,
+              q,
+            });
+            const res = await fetch(
+              "https://www.googleapis.com/youtube/v3/search?" + params,
+              { headers: { "X-Goog-Api-Key": key } },
+            );
+            if (!res.ok) throw Error();
+            const data = await res.json();
+            if (id !== looking) return;
+            videos.textContent = data.items.length
+              ? "YouTube • candidatos no Brasil"
+              : "Nenhum vídeo encontrado.";
+            for (const item of data.items) {
+              const url =
+                "https://www.youtube.com/watch?v=" +
+                encodeURIComponent(item.id.videoId);
+              const itemRow = document.createElement("nav");
+              videos.append(itemRow);
+              external(itemRow, item.snippet.title, url);
+              button(itemRow, "+ Minha lista", () =>
+                add({ name: item.snippet.title, uri: url, web: "YouTube" }),
+              );
+            }
+          } catch {
+            if (id === looking)
+              videos.textContent =
+                "Busca do YouTube indisponível. Confira a chave e a cota ou use o link acima.";
+          }
+        });
+      if (!S.refresh || x.manual) return;
+      spots.textContent = "Procurando versões no Spotify…";
+      try {
+        const data = await api(
+          "search?type=track&limit=10&q=" + encodeURIComponent(q),
+        );
+        if (id !== looking) return;
+        const matches = data.tracks.items
+          .filter((t) => t?.uri && t.uri !== x.uri && !blocked(t))
+          .slice(0, 5);
+        spots.textContent = matches.length
+          ? "Versões sugeridas no Spotify"
+          : "Sem outras versões no Spotify.";
+        for (const t of matches) {
+          const n = document.createElement("nav");
+          spots.append(n);
+          button(n, queryFor(t) + " · " + (t.album?.name || "Spotify"), () =>
+            playSpotify(t, [t]),
+          );
+          button(n, "+ Minha lista", () => add(t));
+        }
+      } catch (e) {
+        if (id === looking) spots.textContent = e.message;
+      }
+    }
+    $("closeAlt").onclick = () => {
+      looking++;
+      $("alternatives").hidden = true;
+    };
+    function resetArt() {
+      $("link").hidden = true;
+      $("art").className = "art";
+      $("art").innerHTML = artwork;
+    }
+    function syncFile() {
+      if (local && queue[cursor])
+        update({
+          paused: audio.paused,
+          position: audio.currentTime * 1000,
+          duration: audio.duration * 1000 || 0,
+          track_window: { current_track: queue[cursor] },
+        });
+    }
+    audio.onplaying =
+      audio.onpause =
+      audio.onseeked =
+      audio.onloadedmetadata =
+        syncFile;
+    audio.onended = () => {
+      if (cursor + 1 < queue.length) run(() => startFile(cursor + 1));
+    };
+    async function startFile(i) {
+      const at = (i + queue.length) % queue.length;
+      const f = await fileStore("get", queue[at].uri);
+      if (!f) throw Error("Arquivo ausente. Importe novamente.");
+      if (!local && device && state && !state.paused) await player.pause();
+      local = true;
+      cursor = at;
+      resetArt();
+      $("mode").textContent = "ARQUIVO LOCAL";
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.src = URL.createObjectURL(f);
+      audio.volume = $("vol").value / 100;
+      await audio.play();
+    }
+    const filePlayer = {
+      togglePlay: () => (audio.paused ? audio.play() : audio.pause()),
+      nextTrack: () => startFile(cursor + 1),
+      previousTrack: () => startFile(cursor - 1),
+      seek: (n) => (audio.currentTime = n / 1000),
+      setVolume: (v) => (audio.volume = v),
+    };
+    function active() {
+      return local ? filePlayer : player;
+    }
+    async function playSpotify(x, tracks, playlist = false) {
+      if (blocked(x)) return alternatives(x);
+      if (!device) throw Error("Conecte o Spotify e aguarde o player.");
+      await player.activateElement();
+      audio.pause();
+      local = false;
+      $("mode").textContent = "SPOTIFY PREMIUM";
+      const playable = tracks.filter((t) => !blocked(t));
+      try {
+        await api(
+          "me/player/play?device_id=" + encodeURIComponent(device),
+          playlist
+            ? { context_uri: x.uri }
+            : {
+                uris: playable.map((t) => t.uri),
+                offset: { position: playable.indexOf(x) },
+              },
+        );
+        message("");
+      } catch (e) {
+        message(e.message);
+        if (!playlist && !/limite/i.test(e.message)) await alternatives(x);
+      }
+    }
+    function card(x, tracks, inMix = false) {
+      const n = document.createElement("div");
+      n.className = "card";
+      if (x.web) external(n, x.name, x.uri);
+      else
+        row(
+          x,
+          () => {
+            if (!x.file) return playSpotify(x, tracks);
+            queue = mix.filter((t) => t.file);
+            return startFile(queue.indexOf(x));
+          },
+          n,
+        );
+      const tools = document.createElement("nav");
+      n.append(tools);
+      const tag = document.createElement("small");
+      tag.textContent = x.web || (x.file ? "Local" : statusOf(x) || "Spotify");
+      tools.append(tag);
+      if (!x.web && !x.file) button(tools, "Versões", () => alternatives(x));
+      if (inMix)
+        button(tools, "Remover", async () => {
+          if (x.file) {
+            if (!confirm("Excluir a cópia local de " + x.name + "?")) return;
+            await fileStore("delete", x.uri);
+          }
+          saveMix(mix.filter((y) => y !== x));
+          showMix();
+        });
+      else button(tools, "+ Lista", () => add(x));
+      $("library").append(n);
+    }
+    function showMix() {
+      version++;
+      $("heading").textContent = "Minha lista";
+      $("more").hidden = true;
+      $("library").replaceChildren();
+      const tracks = mix.filter((t) => !t.web && !t.file);
+      mix.forEach((x) => card(x, tracks, true));
+      message(
+        mix.length ? "" : "Adicione músicas, arquivos ou links para começar.",
+      );
+    }
+    $("mix").onclick = showMix;
+    $("offline").onclick = () => {
+      openPlayer("MINHA LISTA");
+      $("tabs").hidden = true;
+      showMix();
+    };
+    $("import").onclick = () => $("files").click();
+    $("files").onchange = () =>
+      run(async () => {
+        const files = Array.from($("files").files);
+        $("files").value = "";
+        for (const f of files) {
+          const uri = "local:" + crypto.randomUUID();
+          await fileStore("put", uri, f);
+          add({
+            uri,
+            name: f.name,
+            file: true,
+            artists: [{ name: "Arquivo local" }],
+          });
+        }
+        showMix();
+      });
+    $("addlink").onsubmit = (e) => {
+      e.preventDefault();
+      run(() => {
+        const url = new URL($("address").value.trim());
+        const host = url.hostname.replace(/^(www|m|music)\./, "");
+        const web = ["youtube.com", "youtu.be"].includes(host)
+          ? "YouTube"
+          : ["soundcloud.com", "on.soundcloud.com"].includes(host)
+            ? "SoundCloud"
+            : null;
+        if (url.protocol !== "https:" || !web || url.username || url.password)
+          throw Error("Use um link HTTPS do YouTube ou SoundCloud.");
+        add({
+          uri: url.href,
+          name: $("nickname").value.trim() || url.pathname.slice(1) || web,
+          web,
+        });
+        e.target.reset();
+        showMix();
+      });
+    };
+
+    function row(track, action, parent = $("library")) {
       const btn = document.createElement("button"),
         label = document.createElement("span"),
         sub = document.createElement("em");
@@ -467,39 +881,43 @@
       label.append(sub);
       btn.append(label);
       btn.onclick = () => run(action);
-      $("library").append(btn);
+      parent.append(btn);
     }
     async function load(kind, q = "", offset = 0) {
       const v = ++version;
       $("more").hidden = true;
       message("Carregando…");
       const path =
-        kind === "Playlists"
-          ? "me/playlists?"
-          : kind === "Curtidas"
-            ? "me/tracks?"
-            : "search?type=track&q=" + encodeURIComponent(q) + "&";
+        kind === "Faixas"
+          ? "playlists/" + encodeURIComponent(q) + "/items?"
+          : kind === "Playlists"
+            ? "me/playlists?"
+            : kind === "Curtidas"
+              ? "me/tracks?"
+              : "search?type=track&q=" + encodeURIComponent(q) + "&";
       const result = await api(path + "limit=10&offset=" + offset);
       if (v !== version) return;
       const page = result.tracks || result;
       if (!offset) $("library").replaceChildren();
-      $("heading").textContent = kind + (q ? " • " + q : "");
+      $("heading").textContent =
+        kind + (q && kind !== "Faixas" ? " • " + q : "");
       const tracks = page.items
         .map((x) => x?.track || x?.item || x)
         .filter((x) => x?.uri && !x.is_local);
-      tracks.forEach((x, i) =>
-        row(x, async () => {
-          if (!device) throw Error("Aguarde a conexão do player.");
-          await player.activateElement();
-          await api(
-            "me/player/play?device_id=" + encodeURIComponent(device),
-            kind === "Playlists"
-              ? { context_uri: x.uri }
-              : { uris: tracks.map((t) => t.uri), offset: { position: i } },
-          );
-          message("");
-        }),
-      );
+      for (const x of tracks) {
+        if (kind !== "Playlists") {
+          card(x, tracks);
+          continue;
+        }
+        const n = document.createElement("div");
+        n.className = "card";
+        row(x, () => playSpotify(x, [], true), n);
+        button(n, "Ver faixas", () => load("Faixas", x.uri.split(":").pop()));
+        $("library").append(n);
+      }
+      if (kind === "Busca" && !tracks.length && !offset) {
+        alternatives({ name: q, manual: true });
+      }
       message($("library").children.length ? "" : "Nenhum resultado.");
       $("more").hidden = !page.next;
       $("more").onclick = () => run(() => load(kind, q, offset + 10));
@@ -543,6 +961,7 @@
           "https://open.spotify.com/track/" + encodeURIComponent(x.id);
         $("link").hidden = false;
         const src = x.album?.images?.[0]?.url;
+        if (!src && $("art").querySelector("img")) resetArt();
         if (src && $("art").querySelector("img")?.src !== src) {
           const img = new Image();
           img.src = src;
@@ -560,16 +979,17 @@
       prev: "previousTrack",
       next: "nextTrack",
     }))
-      $(id).onclick = () => run(() => player[method]());
+      $(id).onclick = () => run(() => active()?.[method]());
     $("seek").oninput = () => (drag = true);
     $("seek").onchange = () => {
       drag = false;
       if (state)
         run(() =>
-          player.seek(Math.round((state.duration * $("seek").value) / 1000)),
+          active()?.seek(Math.round((state.duration * $("seek").value) / 1000)),
         );
     };
-    $("vol").oninput = () => run(() => player.setVolume($("vol").value / 100));
+    $("vol").oninput = () =>
+      run(() => active()?.setVolume($("vol").value / 100));
     window.onSpotifyWebPlaybackSDKReady = () => {
       player = new Spotify.Player({
         name: "Fastify",
@@ -591,16 +1011,18 @@
         device = null;
         message("Player desconectado. Recarregue a página.");
       });
-      player.addListener("player_state_changed", update);
+      player.addListener("player_state_changed", (s) => {
+        if (!local) update(s);
+      });
       run(async () => {
         if (!(await player.connect()))
           message(
-            "Falha ao conectar. Verifique o suporte a conteúdo protegido no Edge.",
+            "Falha ao conectar. Verifique o suporte a conteúdo protegido no WebView2.",
           );
       });
     };
     run(async () => {
-      if (location.pathname === "/callback") {
+      if (new URLSearchParams(location.search).has("state")) {
         const p = new URLSearchParams(location.search);
         history.replaceState(null, "", "/");
         if (!S.nonce || p.get("state") !== S.nonce || !p.get("code"))
@@ -625,6 +1047,7 @@
     });
     $("demo").onclick = () => {
       openPlayer("DEMONSTRAÇÃO LOCAL");
+      $("hybrid").hidden = true;
       $("tabs").hidden = true;
       $("heading").textContent = "Estudos sonoros";
       const audio = new Audio();
@@ -699,5 +1122,7 @@
       songs.forEach((x, i) => row(x, () => start(i)));
       run(() => start(0));
     };
+    if (location.hash === "#smoke")
+      fetch("/ready", { method: "POST", headers: { "X-Fastify": "1" } });
   </script>
 </html>

@@ -3,12 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['main.go', 'index.html', '.github/workflows/windows.yml']
+    paths: ['main.go', 'index.html', 'go.mod', 'go.sum', 'VERSION', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,9 +17,49 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-          cache: false
-      - run: go build -trimpath -ldflags="-s -w" -o Fastify.exe main.go
+      - run: go build -trimpath -ldflags="-s -w -H=windowsgui" -o Fastify.exe .
+      - name: Abrir a janela e verificar o carregamento do WebView2
+        shell: pwsh
+        run: |
+          $app = Start-Process .\Fastify.exe -ArgumentList '--smoke' -PassThru
+          try {
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Fastify encerrou durante o teste" }
+              if ($app.MainWindowTitle -eq 'Fastify - OK') { break }
+            }
+            if ($app.MainWindowTitle -ne 'Fastify - OK') { throw "Sem confirmação da interface. Título $($app.MainWindowTitle)" }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
+          (Get-FileHash Fastify.exe -Algorithm SHA256).Hash.ToLower() + '  Fastify.exe' | Set-Content -Encoding ascii SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Fastify-Windows-x64
-          path: Fastify.exe
+          path: |
+            Fastify.exe
+            SHA256SUMS.txt
+            THIRD_PARTY.txt
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fastify-Windows-x64
+      - name: Publicar somente versões novas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          sha256sum -c SHA256SUMS.txt
+          gh release create "v$version" Fastify.exe SHA256SUMS.txt THIRD_PARTY.txt --target "$GITHUB_SHA" --title "Fastify $version · Windows x64" --notes-file RELEASE.md
