@@ -1,0 +1,36 @@
+name: Playback benchmark
+on:
+  push:
+    branches: [bench/v0.5.0]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install psutil playwright imageio-ffmpeg
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Measure published binary
+        run: |
+          curl.exe -fLsS --retry 3 https://github.com/arthurbritol/Fastify/releases/download/v0.5.0/Fastify.exe -o Fastify.exe
+          if ((Get-FileHash Fastify.exe).Hash -ne '2fd471ebec421a3c4ef518e508237fe0fb4fb1acad98f2fda16918af9626a026') { throw 'SHA256 mismatch' }
+          python -u benchmarks/playback.py
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Using separate instrumented build"
+            python -X utf8 benchmarks/instrument.py
+            if ($LASTEXITCODE -ne 0) { throw "Instrument failed" }
+            go build -trimpath -ldflags="-s -w -H=windowsgui" -o Instrumented.exe .
+            if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+            python -u benchmarks/playback.py --instrumented
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measurements
+          path: results.json
