@@ -28,7 +28,7 @@ A biblioteca começa vazia. Adicione os arquivos originais novamente. Os dados d
 | Ver a sequência | Abra **Fila** durante a reprodução |
 | Conectar o Spotify | Use **Spotify Connect** e entre com a sua conta no navegador |
 | Encontrar outra versão | Abra **Versões** para pesquisar por título e artista |
-| Guardar links | Abra **Links** e cole uma URL do YouTube ou SoundCloud |
+| Tocar links | Abra **Links**, cole uma URL do YouTube ou SoundCloud e toque. O Fastify converte o link em áudio e toca na própria janela |
 
 ## Spotify Connect
 

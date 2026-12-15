@@ -125,7 +125,14 @@ pub fn track(v: &V) -> Option<Track> {
     if playlist {
         artist = string(&t["owner"]["display_name"])
     }
+    // O Spotify lista da maior para a menor; a segunda (300 px) basta e é leve.
+    let images = t["album"]["images"].as_array().or(t["images"].as_array());
+    let cover = images
+        .and_then(|i| i.get(1).or(i.first()))
+        .map(|i| string(&i["url"]))
+        .unwrap_or_default();
     Some(Track {
+        cover,
         title: string(&t["name"]),
         artist,
         uri,

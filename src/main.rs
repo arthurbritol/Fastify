@@ -9,6 +9,7 @@ use std::{
     sync::mpsc::{Receiver, Sender},
     time::{Duration, Instant},
 };
+mod cover;
 mod view;
 
 const HOME: &str = "Início";
@@ -83,10 +84,16 @@ struct App {
     video_request: u64,
     capture: bool,
     frames: u32,
+    fetch_tx: Sender<Result<link::Fetched, String>>,
+    fetch_rx: Receiver<Result<link::Fetched, String>>,
+    fetching: bool,
+    ctx: Context,
+    covers: std::cell::RefCell<cover::Covers>,
 }
 impl App {
     fn new(ctx: &Context, db: Library, capture: bool) -> Self {
         let (tx, rx) = spotify::worker(ctx.clone());
+        let (fetch_tx, fetch_rx) = std::sync::mpsc::channel();
         let theme = THEMES
             .iter()
             .position(|t| *t == db.pref("theme"))
@@ -128,6 +135,11 @@ impl App {
             video_request: 0,
             capture,
             frames: 0,
+            fetch_tx,
+            fetch_rx,
+            fetching: false,
+            ctx: ctx.clone(),
+            covers: std::cell::RefCell::new(cover::Covers::new(ctx)),
         };
         s.navigate(HOME, 0);
         let paths = std::env::args_os()
@@ -263,7 +275,7 @@ impl App {
             return;
         }
         if t.external() {
-            self.external(&t.uri);
+            self.open_link(&t.uri);
             return;
         }
         if t.remote() {
@@ -345,6 +357,30 @@ impl App {
             self.play(0)
         }
     }
+    /// Links do YouTube e do SoundCloud viram áudio e tocam no Fastify; o resto abre no navegador.
+    fn open_link(&mut self, s: &str) {
+        if !link::fetchable(s) {
+            return self.external(s);
+        }
+        if self.fetching {
+            self.status = "Aguarde a conversão do link anterior.".into();
+            return;
+        }
+        if let Some(a) = &self.audio {
+            a.sink.pause();
+            self.playing = false
+        }
+        if self.now.remote() && self.playing {
+            self.control("pause".into())
+        }
+        self.fetching = true;
+        self.status = "Convertendo o link em áudio… Na primeira vez baixa o conversor (yt-dlp).".into();
+        let (url, tx, ctx) = (s.to_owned(), self.fetch_tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(link::fetch(&url));
+            ctx.request_repaint()
+        });
+    }
     fn external(&mut self, s: &str) {
         if let Some(a) = &self.audio {
             a.sink.pause();
@@ -358,6 +394,23 @@ impl App {
         }
     }
     fn tick(&mut self, ctx: &Context) {
+        self.covers.borrow_mut().poll(ctx);
+        while let Ok(res) = self.fetch_rx.try_recv() {
+            self.fetching = false;
+            match res {
+                Ok(f) => {
+                    self.queue = vec![Track {
+                        uri: f.path.to_string_lossy().into_owned(),
+                        title: f.title,
+                        artist: f.artist,
+                        cover: f.cover,
+                        ..Track::default()
+                    }];
+                    self.local(0)
+                }
+                Err(e) => self.status = e,
+            }
+        }
         while let Ok(res) = self.rx.try_recv() {
             match res {
                 Err(e) => {

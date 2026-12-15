@@ -1,3 +1,4 @@
+pub mod link;
 pub mod spotify;
 use rodio::{Decoder, OutputStream, Sink, Source};
 use rusqlite::{params, Connection};
@@ -13,6 +14,7 @@ pub struct Track {
     pub artist: String,
     pub ms: u64,
     pub blocked: bool,
+    pub cover: String,
 }
 impl Track {
     pub fn remote(&self) -> bool {
@@ -54,6 +56,7 @@ pub fn demos() -> Vec<Track> {
             artist: "Fastify • Estudo sonoro".into(),
             ms: 24000,
             blocked: false,
+            cover: String::new(),
         })
         .collect()
 }
@@ -72,6 +75,10 @@ impl Library {
         let c = Connection::open(path)?;
         c.execute_batch("CREATE TABLE IF NOT EXISTS tracks(uri TEXT PRIMARY KEY,title TEXT,artist TEXT,ms INTEGER,blocked INTEGER);
  CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,value TEXT);")?;
+        // Bancos criados antes da capa não têm a coluna.
+        if c.query_row("SELECT COUNT(*) FROM pragma_table_info('tracks') WHERE name='cover'", [], |r| r.get::<_, i64>(0))? == 0 {
+            c.execute("ALTER TABLE tracks ADD COLUMN cover TEXT NOT NULL DEFAULT ''", [])?;
+        }
         Ok(Self(c))
     }
     pub fn pref(&self, key: &str) -> String {
@@ -87,8 +94,8 @@ impl Library {
         let tx = self.0.transaction()?;
         for t in tracks {
             tx.execute(
-                "INSERT OR REPLACE INTO tracks VALUES(?,?,?,?,?)",
-                params![t.uri, t.title, t.artist, t.ms, t.blocked],
+                "INSERT OR REPLACE INTO tracks(uri,title,artist,ms,blocked,cover) VALUES(?,?,?,?,?,?)",
+                params![t.uri, t.title, t.artist, t.ms, t.blocked, t.cover],
             )?;
         }
         tx.commit()
@@ -99,7 +106,7 @@ impl Library {
     pub fn list(&self) -> rusqlite::Result<Vec<Track>> {
         let mut stmt = self
             .0
-            .prepare("SELECT uri,title,artist,ms,blocked FROM tracks ORDER BY rowid DESC")?;
+            .prepare("SELECT uri,title,artist,ms,blocked,cover FROM tracks ORDER BY rowid DESC")?;
         let rows = stmt.query_map([], |r| {
             Ok(Track {
                 uri: r.get(0)?,
@@ -107,6 +114,7 @@ impl Library {
                 artist: r.get(2)?,
                 ms: r.get(3)?,
                 blocked: r.get(4)?,
+                cover: r.get(5)?,
             })
         })?;
         rows.collect()

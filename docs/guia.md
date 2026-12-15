@@ -34,7 +34,15 @@ A versão 0.5.0 armazenava sua lista em um perfil do WebView2 em `%LOCALAPPDATA%
 
 Conectado, o campo de busca consulta o catálogo do Spotify. Desconectado, procura nomes da biblioteca local e das demonstrações. **Playlists**, **Curtidas** e **Fila** dependem das permissões da conta. **Faixas** pode ficar indisponível em playlists de terceiros. A reprodução de uma playlist usa o contexto do Spotify. Para faixas isoladas, o player usa a seleção e os próximos itens disponíveis da página.
 
-## Faixas indisponíveis e links
+## Links do YouTube e do SoundCloud
+
+Ao tocar um link de vídeo ou faixa, o Fastify converte o áudio e toca na própria janela, com a capa do vídeo. Na primeira vez ele baixa o conversor [yt-dlp](https://github.com/yt-dlp/yt-dlp) do GitHub oficial para `%LOCALAPPDATA%\Fastify\tools` e confere o SHA-256 publicado. Os áudios convertidos ficam em `%LOCALAPPDATA%\Fastify\links` e são apagados após um dia. Respeite os termos de cada serviço e use apenas conteúdo que você tem direito de ouvir. Se um link parar de funcionar, apague `tools\yt-dlp.exe` para baixar a versão mais recente.
+
+## Capas
+
+As capas de faixas e playlists do Spotify e as miniaturas dos links aparecem na lista e no player. Elas são baixadas em segundo plano. Sem imagem, o disco desenhado continua como substituto.
+
+## Faixas indisponíveis e pesquisa
 
 Clique em **Versões** para procurar outra gravação ou abrir uma pesquisa no YouTube ou SoundCloud. As informações de disponibilidade vêm da API e podem estar incompletas. Não há alteração do país da conta.
 

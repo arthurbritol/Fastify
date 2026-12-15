@@ -78,6 +78,13 @@ fn line(p: &Painter, pt: Pos2, s: &str, size: f32, c: C) {
     p.text(pt, Align2::LEFT_CENTER, s, FontId::proportional(size), c);
 }
 impl App {
+    /// Capa da faixa; sem imagem, o disco desenhado continua como substituto.
+    fn art(&self, p: &Painter, url: &str, c: Pos2, r: f32, seed: usize, a: C) {
+        let rect = Rect::from_center_size(c, Vec2::splat(r * 2.));
+        if !self.covers.borrow_mut().draw(p, url, rect, r.min(13.) as u8) {
+            disk(p, c, r, seed, a)
+        }
+    }
     fn rail(&mut self, ctx: &Context, p: Palette) {
         SidePanel::left("nav")
             .exact_width(207.)
@@ -160,8 +167,9 @@ impl App {
             .show(ctx, |ui| {
                 let r = ui.max_rect();
                 let center = r.center().x;
-                disk(
+                self.art(
                     ui.painter(),
+                    &self.now.cover,
                     r.left_top() + vec2(31., 31.),
                     29.,
                     self.index,
@@ -393,7 +401,7 @@ impl App {
                         ui.painter().rect_filled(r, 9, p.card);
                     }
                     let x = r.left();
-                    disk(ui.painter(), pos2(x + 29., middle), 19., i, p.a);
+                    self.art(ui.painter(), &t.cover, pos2(x + 29., middle), 19., i, p.a);
                     let max = ((play.width() - 76.) / 8.).max(12.) as usize;
                     line(
                         ui.painter(),
@@ -680,7 +688,7 @@ impl eframe::App for App {
                     for video in self.videos.clone() {
                         ui.horizontal(|ui| {
                             if ui.button(short(&video.title, 44)).clicked() {
-                                self.external(&video.uri)
+                                self.open_link(&video.uri)
                             }
                             if ui.button("+ Lista").clicked() {
                                 self.save(video)
