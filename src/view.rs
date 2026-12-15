@@ -68,7 +68,7 @@ fn disk(p: &Painter, c: Pos2, r: f32, seed: usize, a: C) {
         p.circle_stroke(
             c,
             r * (0.46 + k as f32 * 0.09),
-            Stroke::new(0.7, hex(0x363544)),
+            Stroke::new(0.7f32, hex(0x363544)),
         );
     }
     p.circle_filled(c, r * 0.31, accent);
@@ -255,11 +255,11 @@ impl App {
                 let x = track.left() + width * fraction.clamp(0., 1.);
                 ui.painter().line_segment(
                     [track.left_center(), track.right_center()],
-                    Stroke::new(4., p.card),
+                    Stroke::new(4.0f32, p.card),
                 );
                 ui.painter().line_segment(
                     [track.left_center(), pos2(x, track.center().y)],
-                    Stroke::new(4., p.a),
+                    Stroke::new(4.0f32, p.a),
                 );
                 ui.painter()
                     .circle_filled(pos2(x, track.center().y), 5., p.a);

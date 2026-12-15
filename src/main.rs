@@ -464,12 +464,22 @@ fn main() -> eframe::Result {
         .as_path(),
     )
     .expect("Erro ao abrir a biblioteca SQLite");
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_inner_size([1120., 760.])
             .with_min_inner_size([920., 620.]),
         ..Default::default()
     };
+    // The default GPU heap is sized for games. This UI has few textures.
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.power_preference = wgpu::PowerPreference::LowPower;
+        let defaults = setup.device_descriptor.clone();
+        setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+            let mut d = defaults(adapter);
+            d.memory_hints = wgpu::MemoryHints::MemoryUsage;
+            d
+        });
+    }
     eframe::run_native(
         "Fastify",
         options,
