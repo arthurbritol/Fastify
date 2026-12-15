@@ -106,7 +106,7 @@ else:
             env=dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1"))
         try:
             root = psutil.Process(app.pid)
-            for _ in range(12):
+            for _ in range(15):
                 time.sleep(.15)
                 try:
                     with urllib.request.urlopen('http://127.0.0.1:9222/json/list',timeout=.4) as response:
@@ -114,7 +114,7 @@ else:
                             break
                 except OSError:
                     pass
-            browser = pw.chromium.connect_over_cdp("http://127.0.0.1:9222", timeout=.45000)
+            browser = pw.chromium.connect_over_cdp("http://127.0.0.1:9222", timeout=15000)
             page = next(p for c in browser.contexts for p in c.pages if p.url.startswith('http://127.0.0.1:43821'))
             page.set_default_timeout(12000)
             page.wait_for_selector('#offline')

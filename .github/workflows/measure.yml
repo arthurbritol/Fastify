@@ -23,7 +23,8 @@ jobs:
           python -u benchmarks/playback.py
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Using separate instrumented build"
-            python benchmarks/instrument.py
+            python -X utf8 benchmarks/instrument.py
+            if ($LASTEXITCODE -ne 0) { throw "Instrument failed" }
             go build -trimpath -ldflags="-s -w -H=windowsgui" -o Instrumented.exe .
             if ($LASTEXITCODE -ne 0) { throw "Build failed" }
             python -u benchmarks/playback.py --instrumented
