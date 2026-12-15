@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod cover;
+mod desktop;
 mod view;
 
 const HOME: &str = "Início";
@@ -25,9 +26,12 @@ const DEMO: &str = "Demonstração";
 const ACCOUNT: &str = "Spotify Connect";
 const LINKS: &str = "Links";
 const LYRICS: &str = "Letras";
+const SETTINGS: &str = "Ajustes";
+const EQ: &str = "Equalizador";
+const VIS: &str = "Visualizador";
 const PLAYLISTS_KEY: u64 = u64::MAX;
 const CONTENT: &str = "Faixas";
-const THEMES: [&str; 3] = ["Violeta", "Mar", "Sol"];
+const THEMES: [&str; 7] = ["Violeta", "Mar", "Sol", "Escuro", "Claro", "Sistema", "Personalizado"];
 fn encode(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
@@ -114,6 +118,14 @@ struct App {
     lyrics_line: Option<usize>,
     my_playlists: Vec<Track>,
     content_cover: String,
+    accent: [u8; 3],
+    vis: Vec<f32>,
+    vis_wave: bool,
+    tray: bool,
+    autostart: bool,
+    quitting: bool,
+    start_minimized: bool,
+    desktop: Option<desktop::Desktop>,
 }
 impl App {
     fn new(ctx: &Context, db: Library, capture: bool) -> Self {
@@ -175,7 +187,21 @@ impl App {
             lyrics_line: None,
             my_playlists: vec![],
             content_cover: String::new(),
+            accent: [0x7a, 0xe3, 0xca],
+            vis: vec![],
+            vis_wave: false,
+            tray: false,
+            autostart: false,
+            quitting: false,
+            start_minimized: std::env::args().any(|s| s == "--minimizado"),
+            desktop: if capture { None } else { desktop::start(ctx) },
         };
+        s.accent = u32::from_str_radix(&s.db.pref("accent"), 16)
+            .map(|n| [(n >> 16) as u8, (n >> 8) as u8, n as u8])
+            .unwrap_or(s.accent);
+        dsp::load(&s.db.pref("eq"));
+        s.tray = s.db.pref("tray") == "1";
+        s.autostart = s.db.pref("autostart") == "1";
         s.navigate(HOME, 0);
         let paths = std::env::args_os()
             .skip(1)
@@ -252,7 +278,7 @@ impl App {
             }
             DEMO => self.rows = demos(),
             MINE => self.rows = self.library.clone(),
-            ACCOUNT | LINKS | LYRICS => (),
+            ACCOUNT | LINKS | LYRICS | SETTINGS | EQ | VIS => (),
             QUEUE if !self.now.remote() && !self.queue.is_empty() => self.rows = self.queue.clone(),
             SEARCH if !self.connected => {
                 let q = search_key(&self.last_query);
@@ -470,6 +496,34 @@ impl App {
     }
     fn tick(&mut self, ctx: &Context) {
         self.covers.borrow_mut().poll(ctx);
+        if std::mem::take(&mut self.start_minimized) {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true))
+        }
+        let cmds: Vec<_> = self.desktop.iter().flat_map(|d| d.rx.try_iter()).collect();
+        for cmd in cmds {
+            match cmd {
+                desktop::Cmd::Toggle => self.toggle(),
+                desktop::Cmd::Next => self.skip(true),
+                desktop::Cmd::Prev => self.skip(false),
+                desktop::Cmd::Show => {
+                    ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+                    ctx.send_viewport_cmd(ViewportCommand::Focus)
+                }
+                desktop::Cmd::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close)
+                }
+            }
+        }
+        // Com a bandeja ligada, fechar a janela só a minimiza e a música continua.
+        if self.tray
+            && !self.quitting
+            && self.desktop.is_some()
+            && ctx.input(|i| i.viewport().close_requested())
+        {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true))
+        }
         if self.tab == LYRICS && !self.now.title.is_empty() && self.now.uri != self.lyrics_uri {
             self.want_lyrics()
         }

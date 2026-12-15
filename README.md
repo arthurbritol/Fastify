@@ -28,6 +28,10 @@ A biblioteca começa vazia. Adicione os arquivos originais novamente. Os dados d
 | Ver a sequência | Abra **Fila** durante a reprodução |
 | Conectar o Spotify | Use **Spotify Connect** e entre com a sua conta no navegador |
 | Encontrar outra versão | Abra **Versões** para pesquisar por título e artista |
+| Biblioteca do Spotify | **Playlists, Álbuns, Artistas, Podcasts, Curtidas** e **Fila**. Abra uma lista com **Abrir**, use **+ Fila** e o botão direito para adicionar a uma playlist, copiar o link ou o título |
+| Letras | A aba **Letras** mostra a letra sincronizada (Spotify e LRCLIB) |
+| Som | **Equalizador** de 10 bandas para áudio local, links e Spotify no Fastify, e **Visualizador** de espectro e onda |
+| Sistema | Teclas de mídia, ícone na bandeja, início com o Windows e temas Escuro, Claro, Sistema e Personalizado em **Ajustes** |
 | Tocar links | Abra **Links**, cole uma URL do YouTube ou SoundCloud e toque. O Fastify converte o link em áudio e toca na própria janela |
 
 ## Spotify Connect
@@ -44,4 +48,4 @@ O [workflow Windows](https://github.com/arthurbritol/Fastify/actions/workflows/w
 
 [Guia de uso](docs/guia.md) · [Relatar um problema](https://github.com/arthurbritol/Fastify/issues) · [Compilação e testes](CONTRIBUTING.md)
 
-A interface nativa e a organização desta página foram inspiradas no [ZapFast](https://github.com/crmne/zapfast). A release inclui os avisos de dependências em THIRD_PARTY.txt. Projeto independente de uso pessoal, sem vínculo com Spotify, YouTube, SoundCloud ou o framework Node.js de mesmo nome.
+A interface nativa e a organização desta página foram inspiradas no [ZapFast](https://github.com/crmne/zapfast), e vários recursos (letras, biblioteca, equalizador, visualizador, bandeja e temas) no [Spotifast](https://github.com/crmne/spotifast), ambos de Carmine Paolino (MIT). O código do Fastify é independente. A release inclui os avisos de dependências em THIRD_PARTY.txt. Projeto independente de uso pessoal, sem vínculo com Spotify, YouTube, SoundCloud ou o framework Node.js de mesmo nome.

@@ -7,7 +7,9 @@ use librespot_core::{
 };
 use librespot_oauth::OAuthClientBuilder;
 use librespot_playback::{
-    audio_backend,
+    audio_backend::{self, Sink, SinkResult},
+    convert::Converter,
+    decoder::AudioPacket,
     config::{AudioFormat, PlayerConfig},
     mixer::{softmixer::SoftMixer, Mixer, MixerConfig},
     player::Player,
@@ -84,6 +86,25 @@ pub fn worker(ctx: eframe::egui::Context) -> (Sender<Job>, Receiver<R<Reply>>) {
         }
     });
     (tx, events)
+}
+/// Envolve a saída do librespot para aplicar o equalizador e alimentar o visualizador.
+struct FxSink(Box<dyn Sink>, crate::dsp::Eq);
+impl Sink for FxSink {
+    fn start(&mut self) -> SinkResult<()> {
+        self.0.start()
+    }
+    fn stop(&mut self) -> SinkResult<()> {
+        self.0.stop()
+    }
+    fn write(&mut self, mut packet: AudioPacket, converter: &mut Converter) -> SinkResult<()> {
+        if let AudioPacket::Samples(samples) = &mut packet {
+            self.1.tick();
+            for (i, s) in samples.iter_mut().enumerate() {
+                *s = self.1.sample(i % 2, *s).clamp(-1., 1.)
+            }
+        }
+        self.0.write(packet, converter)
+    }
 }
 fn error(e: ureq::Error) -> String {
     match e {
@@ -182,7 +203,7 @@ impl Session {
                     PlayerConfig::default(),
                     account.clone(),
                     mixer.get_soft_volume(),
-                    move || backend(None, AudioFormat::default()),
+                    move || Box::new(FxSink(backend(None, AudioFormat::default()), crate::dsp::Eq::new(44100, 2))),
                 );
                 let connect = ConnectConfig {
                     name: "Fastify".into(),

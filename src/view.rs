@@ -8,12 +8,15 @@ struct Palette {
     muted: C,
     a: C,
     dark: C,
+    light: bool,
 }
 fn hex(n: u32) -> C {
     C::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
 }
 impl Palette {
-    fn get(i: usize) -> Self {
+    /// `system_dark`: tema atual do sistema; `accent`: cor do tema personalizado.
+    fn get(i: usize, system_dark: bool, accent: [u8; 3]) -> Self {
+        let i = if i == 5 { if system_dark { 3 } else { 4 } } else { i };
         let [bg, rail, card, ink, muted, a, dark] = match i {
             1 => [
                 0x0b1719, 0x081213, 0x183034, 0xf0ffff, 0x9ebdbb, 0x7ae3ca, 0x082821,
@@ -21,11 +24,24 @@ impl Palette {
             2 => [
                 0xfbf6ee, 0xf2eadd, 0xefe2d4, 0x301e1b, 0x795e53, 0x9a4226, 0xfff8eb,
             ],
+            3 => [
+                0x121212, 0x0a0a0a, 0x242424, 0xf2f2f2, 0xa7a7a7, 0x1ed760, 0x06210f,
+            ],
+            4 => [
+                0xf6f6f8, 0xececf1, 0xe0e0e8, 0x1b1b22, 0x62626f, 0x167c40, 0xffffff,
+            ],
+            6 => [
+                0x121218, 0x0b0b10, 0x23232c, 0xf2f2f6, 0xa8a8b4,
+                u32::from_be_bytes([0, accent[0], accent[1], accent[2]]),
+                // Texto sobre o destaque: preto ou branco, conforme a luminância.
+                if 0.299 * accent[0] as f32 + 0.587 * accent[1] as f32 + 0.114 * accent[2] as f32 > 140. { 0x101010 } else { 0xffffff },
+            ],
             _ => [
                 0x13131c, 0x0d0d14, 0x232334, 0xf4f2ff, 0xabaac3, 0xc3a3ff, 0x21163a,
             ],
         };
         Self {
+            light: matches!(i, 2 | 4),
             bg: hex(bg),
             rail: hex(rail),
             card: hex(card),
@@ -107,8 +123,10 @@ impl App {
                     ui.label(RichText::new("Fastify").strong().size(26.));
                 });
                 ui.add_space(28.);
+                ScrollArea::vertical().max_height((ui.available_height() - 96.).max(120.)).show(ui, |ui| {
                 for (section, tabs) in [
-                    ("BIBLIOTECA", vec![HOME, MINE, DEMO, LINKS, LYRICS]),
+                    ("BIBLIOTECA", vec![HOME, MINE, DEMO, LINKS]),
+                    ("SOM", vec![LYRICS, EQ, VIS, SETTINGS]),
                     ("SPOTIFY", vec![PLAYLISTS, ALBUMS, ARTISTS, SHOWS, LIKED, QUEUE, ACCOUNT]),
                 ] {
                     ui.label(RichText::new(section).size(11.).color(p.muted));
@@ -143,6 +161,7 @@ impl App {
                     }
                     ui.add_space(18.);
                 }
+                });
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                     if btn(ui, "+   Arquivos locais", 174., 38., p.a, p.dark) {
                         self.browse()
@@ -323,6 +342,132 @@ impl App {
                     },
                 );
             });
+    }
+    fn eq_view(&mut self, ui: &mut Ui, p: Palette) {
+        let mut on = dsp::enabled();
+        if ui.checkbox(&mut on, "Equalizador ligado (áudio local e Spotify)").changed() {
+            dsp::set_enabled(on);
+            let _ = self.db.set("eq", &dsp::save());
+        }
+        ui.add_space(8.);
+        ui.horizontal(|ui| {
+            for (name, gains) in dsp::PRESETS {
+                if ui.button(name).clicked() {
+                    for (i, g) in gains.iter().enumerate() {
+                        dsp::set_gain(i, *g as f32)
+                    }
+                    dsp::set_enabled(true);
+                    let _ = self.db.set("eq", &dsp::save());
+                }
+            }
+        });
+        ui.add_space(14.);
+        let mut changed = false;
+        ui.horizontal_top(|ui| {
+            for (i, hz) in dsp::BANDS.iter().enumerate() {
+                ui.vertical(|ui| {
+                    let mut g = dsp::gain(i);
+                    ui.set_width(52.);
+                    ui.colored_label(p.muted, format!("{:+.0} dB", g));
+                    if ui
+                        .add_sized([40., 220.], Slider::new(&mut g, -12.0..=12.0).vertical().show_value(false))
+                        .changed()
+                    {
+                        dsp::set_gain(i, g);
+                        changed = true
+                    }
+                    ui.colored_label(
+                        p.muted,
+                        if *hz >= 1000. { format!("{} kHz", hz / 1000.) } else { format!("{hz} Hz") },
+                    );
+                });
+            }
+        });
+        if changed {
+            let _ = self.db.set("eq", &dsp::save());
+        }
+        ui.add_space(10.);
+        ui.colored_label(p.muted, "Os ajustes valem para o áudio local, para os links convertidos e para o Spotify tocando no Fastify. Outros dispositivos Spotify não passam pelo equalizador.");
+    }
+    fn vis_view(&mut self, ui: &mut Ui, p: Palette) {
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.vis_wave, false, "Espectro");
+            ui.selectable_value(&mut self.vis_wave, true, "Onda");
+        });
+        ui.add_space(8.);
+        let size = vec2(ui.available_width(), (ui.available_height() - 12.).max(120.));
+        let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+        ui.painter().rect_filled(r, 12, p.rail);
+        let samples = dsp::recent();
+        if !self.playing || !dsp::fresh() || samples.is_empty() {
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Toque uma faixa no Fastify para ver o áudio.", FontId::proportional(14.), p.muted);
+            return;
+        }
+        if self.vis_wave {
+            let n = 1024.min(samples.len());
+            let pts: Vec<Pos2> = samples[samples.len() - n..]
+                .iter()
+                .enumerate()
+                .map(|(i, s)| pos2(r.left() + r.width() * i as f32 / n as f32, r.center().y - s.clamp(-1., 1.) * r.height() * 0.45))
+                .collect();
+            ui.painter().add(Shape::line(pts, Stroke::new(2.0f32, p.a)));
+        } else {
+            const BARS: usize = 56;
+            let fresh = dsp::spectrum(&samples, BARS, 44100.);
+            self.vis.resize(BARS, 0.);
+            let w = r.width() / BARS as f32;
+            for (i, f) in fresh.iter().enumerate() {
+                // Sobe depressa e cai devagar.
+                let old = self.vis[i];
+                self.vis[i] = if *f > old { *f } else { old - 0.04 }.max(0.);
+                let h = self.vis[i] * (r.height() - 16.);
+                ui.painter().rect_filled(
+                    Rect::from_min_max(pos2(r.left() + w * i as f32 + 2., r.bottom() - 8. - h), pos2(r.left() + w * (i + 1) as f32 - 2., r.bottom() - 8.)),
+                    2,
+                    p.a,
+                );
+            }
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(33));
+    }
+    fn settings_view(&mut self, ui: &mut Ui, p: Palette) {
+        ui.label(RichText::new("Aparência").strong().size(16.));
+        ui.horizontal(|ui| {
+            ui.label("Tema");
+            ComboBox::from_id_salt("theme-settings")
+                .selected_text(THEMES[self.theme])
+                .show_ui(ui, |ui| {
+                    for (i, n) in THEMES.iter().enumerate() {
+                        if ui.selectable_value(&mut self.theme, i, *n).clicked() {
+                            let _ = self.db.set("theme", n);
+                        }
+                    }
+                });
+            if self.theme == 6 && ui.color_edit_button_srgb(&mut self.accent).changed() {
+                let [r, g, b] = self.accent;
+                let _ = self.db.set("accent", &format!("{r:02x}{g:02x}{b:02x}"));
+            }
+        });
+        ui.add_space(18.);
+        ui.label(RichText::new("Sistema").strong().size(16.));
+        if self.desktop.is_none() {
+            ui.colored_label(p.muted, "Bandeja e teclas de mídia estão disponíveis no Windows.");
+        }
+        if ui
+            .checkbox(&mut self.tray, "Ao fechar, continuar tocando na bandeja (a janela é minimizada)")
+            .changed()
+        {
+            let _ = self.db.set("tray", if self.tray { "1" } else { "0" });
+        }
+        if ui.checkbox(&mut self.autostart, "Iniciar com o Windows, minimizado").changed() {
+            let _ = self.db.set("autostart", if self.autostart { "1" } else { "0" });
+            desktop::autostart(self.autostart)
+        }
+        ui.add_space(6.);
+        ui.colored_label(
+            p.muted,
+            "Teclas de mídia: tocar/pausar, próxima e anterior funcionam com a janela em segundo plano. Clique com o botão direito no ícone da bandeja para o menu; sair só pelo menu.",
+        );
     }
     fn lyrics_view(&mut self, ui: &mut Ui, p: Palette) {
         if self.now.title.is_empty() {
@@ -682,6 +827,9 @@ impl App {
         match self.tab {
             ACCOUNT => self.account(ui, p),
             LYRICS => self.lyrics_view(ui, p),
+            SETTINGS => self.settings_view(ui, p),
+            EQ => self.eq_view(ui, p),
+            VIS => self.vis_view(ui, p),
             LINKS => {
                 ui.label("Opcional • Para buscar vídeos automaticamente em Versões, informe sua chave da YouTube Data API v3. O título e o artista serão enviados ao Google.");
                 ui.add(
@@ -728,8 +876,9 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.tick(ctx);
-        let p = Palette::get(self.theme);
-        let mut v = if self.theme == 2 {
+        let system_dark = ctx.input(|i| i.raw.system_theme) != Some(Theme::Light);
+        let p = Palette::get(self.theme, system_dark, self.accent);
+        let mut v = if p.light {
             Visuals::light()
         } else {
             Visuals::dark()

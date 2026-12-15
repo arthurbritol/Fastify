@@ -38,6 +38,22 @@ Conectado, o campo de busca consulta o catálogo do Spotify. Desconectado, procu
 
 Ao tocar um link de vídeo ou faixa, o Fastify converte o áudio e toca na própria janela, com a capa do vídeo. Na primeira vez ele baixa o conversor [yt-dlp](https://github.com/yt-dlp/yt-dlp) do GitHub oficial para `%LOCALAPPDATA%\Fastify\tools` e confere o SHA-256 publicado. Os áudios convertidos ficam em `%LOCALAPPDATA%\Fastify\links` e ficam guardados para tocar de novo sem converter. Se a pasta passar de 2 GB, os mais antigos são removidos. Para liberar espaço, apague a pasta quando quiser. Respeite os termos de cada serviço e use apenas conteúdo que você tem direito de ouvir. Se um link parar de funcionar, apague `tools\yt-dlp.exe` para baixar a versão mais recente.
 
+## Biblioteca, fila e playlists
+
+Depois de entrar, a barra lateral mostra Playlists, Álbuns, Artistas, Podcasts, Curtidas e Fila. **Abrir** mostra as faixas de uma lista (artistas mostram as músicas mais tocadas). **+ Fila** adiciona a faixa ao fim da fila do aparelho que está tocando, e o botão direito na faixa oferece **Adicionar à playlist**, **Copiar link** e **Copiar título e artista**. O Spotify só permite editar playlists que você criou ou colaborou. O Fastify adiciona ao fim da fila; reordenar ou remover itens da fila do Spotify não é possível pela API.
+
+## Letras
+
+A aba **Letras** busca a letra da faixa que está tocando. Para faixas do Spotify ele tenta primeiro a transcrição do próprio Spotify e depois o [LRCLIB](https://lrclib.net). Arquivos locais e links usam o LRCLIB, pelo artista e título.
+
+## Equalizador e visualizador
+
+O **Equalizador** tem 10 bandas de 31 Hz a 16 kHz, de -12 a +12 dB, e predefinições. Vale para áudio local, links convertidos e o Spotify tocando no Fastify. Não afeta outros aparelhos Spotify. O **Visualizador** mostra o espectro ou a onda do que o Fastify está tocando. O MilkDrop do Spotifast não está incluído.
+
+## Bandeja, teclas de mídia e temas
+
+Em **Ajustes** você escolhe o tema (Violeta, Mar, Sol, Escuro, Claro, Sistema ou Personalizado, com cor de destaque), liga a bandeja e o início com o Windows. Com a bandeja ligada, fechar a janela a minimiza e a música continua; o menu do ícone tem Abrir, Tocar ou pausar, Próxima, Anterior e Sair. As teclas de mídia tocam, pausam e trocam de faixa com a janela em segundo plano. Se outro programa já usa uma tecla, essa tecla não funciona no Fastify.
+
 ## Capas
 
 As capas de faixas e playlists do Spotify e as miniaturas dos links aparecem na lista e no player. Elas são baixadas em segundo plano. Sem imagem, o disco desenhado continua como substituto.

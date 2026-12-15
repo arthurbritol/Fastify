@@ -1,10 +1,11 @@
-### Fastify 1.2 • Rust para Windows x64
+### Fastify 1.3 • Rust para Windows x64
 
 Baixe **Fastify.exe**. Interface egui nativa, áudio local por Rodio e biblioteca SQLite. O WebView2 deixou de ser necessário. Arraste arquivos MP3, WAV, FLAC ou OGG ou selecione uma das demonstrações.
 
 **Mudanças de compatibilidade**
 
 - O Spotify agora toca neste computador. O Fastify se registra como dispositivo Spotify Connect (librespot) e o login é o normal da conta Premium no navegador, sem Client ID.
+- Novidades inspiradas no Spotifast: letras sincronizadas (Spotify e LRCLIB), álbuns, artistas, podcasts, fila e playlists, equalizador de 10 bandas, visualizador, ícone na bandeja, teclas de mídia, início com o Windows e novos temas.
 - Links do YouTube e do SoundCloud são convertidos em áudio (yt-dlp, baixado na primeira vez com verificação SHA-256) e tocam dentro do Fastify.
 - Capas do Spotify e dos links aparecem na lista e no player.
 - A biblioteca começa vazia. Adicione os arquivos originais novamente. A versão anterior e o perfil WebView2 continuam disponíveis. [Versão 0.5.0](https://github.com/arthurbritol/Fastify/releases/tag/v0.5.0).

@@ -1,3 +1,4 @@
+pub mod dsp;
 pub mod link;
 pub mod lyrics;
 pub mod spotify;
@@ -136,6 +137,51 @@ impl Library {
         rows.collect()
     }
 }
+/// Passa o áudio local pelo equalizador e alimenta o visualizador.
+pub struct Fx<S: Source<Item = i16>> {
+    inner: S,
+    eq: dsp::Eq,
+    ch: usize,
+    count: u32,
+}
+impl<S: Source<Item = i16>> Fx<S> {
+    pub fn new(inner: S) -> Self {
+        let eq = dsp::Eq::new(inner.sample_rate(), inner.channels());
+        Self { inner, eq, ch: 0, count: 0 }
+    }
+}
+impl<S: Source<Item = i16>> Iterator for Fx<S> {
+    type Item = i16;
+    fn next(&mut self) -> Option<i16> {
+        let x = self.inner.next()?;
+        let ch = self.ch;
+        self.ch = (self.ch + 1) % self.inner.channels().max(1) as usize;
+        if ch == 0 {
+            self.count = self.count.wrapping_add(1);
+            if self.count % 256 == 0 {
+                self.eq.tick()
+            }
+        }
+        Some((self.eq.sample(ch, x as f64 / 32768.).clamp(-1., 1.) * 32767.) as i16)
+    }
+}
+impl<S: Source<Item = i16>> Source for Fx<S> {
+    fn current_frame_len(&self) -> Option<usize> {
+        self.inner.current_frame_len()
+    }
+    fn channels(&self) -> u16 {
+        self.inner.channels()
+    }
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<std::time::Duration> {
+        self.inner.total_duration()
+    }
+    fn try_seek(&mut self, pos: std::time::Duration) -> Result<(), rodio::source::SeekError> {
+        self.inner.try_seek(pos)
+    }
+}
 pub struct Audio {
     pub sink: Sink,
     _stream: OutputStream,
@@ -151,6 +197,7 @@ impl Audio {
             OutputStream::try_default().map_err(|_| "Nenhuma saída de áudio disponível.")?;
         let sink = Sink::try_new(&handle).map_err(|e| e.to_string())?;
         sink.set_volume(volume);
+        dsp::clear_tap();
         let mut ms = t.ms;
         if let Some(i) = t.uri.strip_prefix("demo:") {
             let root = match i {
@@ -168,14 +215,14 @@ impl Audio {
                     pcm.push(((std::f32::consts::TAU * hz * t).sin() * gain * 7600.) as i16);
                 }
             }
-            sink.append(rodio::buffer::SamplesBuffer::new(1, 24000, pcm));
+            sink.append(Fx::new(rodio::buffer::SamplesBuffer::new(1, 24000, pcm)));
         } else {
             let source = decode(&t.uri)?;
             ms = source
                 .total_duration()
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
-            sink.append(source)
+            sink.append(Fx::new(source))
         }
         Ok(Self {
             sink,
