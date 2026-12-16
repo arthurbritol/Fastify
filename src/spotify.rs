@@ -197,6 +197,27 @@ fn limit_message(wait: u64) -> String {
     }
 }
 fn error(e: ureq::Error) -> String {
+    // Registra o endereço e o motivo que o Spotify informou, para diagnosticar.
+    let e = match e {
+        ureq::Error::Status(code, resp) if code != 429 => {
+            let url = resp.get_url().to_owned();
+            let body = resp.into_string().unwrap_or_default();
+            let why = serde_json::from_str::<V>(&body)
+                .ok()
+                .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| body.chars().take(200).collect());
+            crate::log::line(&format!("spotify {code} em {url}: {why}"));
+            if code == 403 && !why.is_empty() {
+                return format!("Spotify negou o acesso: {why}");
+            }
+            return match code {
+                401 => "Sessão expirada. Conecte novamente.".into(),
+                404 => "Dispositivo ou conteúdo indisponível. Abra o Spotify no aparelho e atualize.".into(),
+                _ => format!("Spotify {code}. Confira a conta, o app e a faixa selecionada."),
+            };
+        }
+        other => other,
+    };
     match e {
         ureq::Error::Status(401, _) => "Sessão expirada. Conecte novamente.",
         ureq::Error::Status(403, _) => {
