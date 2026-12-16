@@ -464,6 +464,42 @@ impl App {
             desktop::autostart(self.autostart)
         }
         ui.add_space(18.);
+        ui.label(RichText::new("Avançado: Client ID próprio (opcional)").strong().size(16.));
+        ui.colored_label(
+            p.muted,
+            "Sem isso, Busca, Álbuns, Artistas, Podcasts e Fila usam a cota da API dividida com outros apps e podem mostrar \"Limite do Spotify\". Com o seu app, a cota é só sua. Tocar e as playlists não dependem disso.",
+        );
+        ui.add_space(4.);
+        ui.hyperlink_to("1. Abrir o painel do Spotify e criar um app (marque Web API)", "https://developer.spotify.com/dashboard");
+        ui.horizontal(|ui| {
+            ui.label("2. Em Redirect URIs, cadastre:");
+            ui.monospace(spotify::WEB_REDIRECT);
+            if ui.small_button("Copiar").clicked() {
+                ui.ctx().copy_text(spotify::WEB_REDIRECT.into())
+            }
+        });
+        ui.label("3. Cole o Client ID (não use o Client Secret) e conecte:");
+        ui.horizontal(|ui| {
+            ui.add(TextEdit::singleline(&mut self.client_id).desired_width(300.).hint_text("Client ID"));
+            if !self.busy && ui.button("Conectar").clicked() {
+                self.client_id = self.client_id.trim().to_owned();
+                if !spotify::valid_client_id(&self.client_id) {
+                    self.status = "Client ID inválido: são 32 caracteres hexadecimais.".into()
+                } else {
+                    let _ = self.db.set("client_id", &self.client_id);
+                    self.busy = true;
+                    self.status = "Conclua o login no navegador.".into();
+                    self.send(Job::WebLogin(self.client_id.clone()))
+                }
+            }
+            if self.web_on && ui.button("Remover").clicked() {
+                self.send(Job::WebLogout)
+            }
+        });
+        if self.web_on {
+            ui.colored_label(p.a, "Usando o seu Client ID na Web API.");
+        }
+        ui.add_space(18.);
         ui.label(RichText::new("Registro").strong().size(16.));
         ui.colored_label(p.muted, format!("Erros ficam em {}", log::path().display()));
         if ui.button("Abrir a pasta do registro").clicked() {

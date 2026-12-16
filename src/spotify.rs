@@ -27,6 +27,19 @@ use std::sync::mpsc::*;
 
 /// Login normal da conta Spotify no navegador. Não exige Client ID do usuário.
 const REDIRECT: &str = "http://127.0.0.1:8898/login";
+/// Endereço que o usuário cadastra no app dele; a porta difere da do login de reprodução.
+pub const WEB_REDIRECT: &str = "http://127.0.0.1:8989/login";
+const WEB_SCOPES: &[&str] = &[
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "user-read-private",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "playlist-modify-private",
+    "playlist-modify-public",
+    "user-library-read",
+    "user-follow-read",
+]; 
 const SCOPES: &[&str] = &[
     "streaming",
     "user-read-playback-state",
@@ -44,6 +57,9 @@ pub enum Job {
     Login,
     Resume,
     Logout,
+    /// Client ID próprio (opcional): a Web API passa a usar a cota do app do usuário.
+    WebLogin(String),
+    WebLogout,
     Devices,
     Status,
     Browse(u64, String),
@@ -60,6 +76,8 @@ impl Job {
             Job::Login => "login",
             Job::Resume => "resume",
             Job::Logout => "logout",
+            Job::WebLogin(_) => "web-login",
+            Job::WebLogout => "web-logout",
             Job::Devices => "devices",
             Job::Status => "status",
             Job::Browse(..) => "browse",
@@ -83,6 +101,8 @@ pub enum Reply {
     AddedToPlaylist,
     /// Comando enviado ao player do Fastify; o estado volta pelos eventos.
     Silent,
+    WebConnected,
+    WebRemoved,
     LoggedOut,
     Lyrics(u64, Option<crate::lyrics::Lyrics>),
 }
@@ -139,6 +159,20 @@ impl Sink for FxSink {
         self.0.write(packet, converter)
     }
 }
+fn web_paths() -> (std::path::PathBuf, std::path::PathBuf) {
+    let dir = crate::log::data_dir().join("spotify");
+    (dir.join("web_client"), dir.join("web_refresh"))
+}
+/// Client ID próprio e seu token de renovação, se o usuário configurou.
+pub fn web_client() -> Option<(String, String)> {
+    let (c, r) = web_paths();
+    let (c, r) = (std::fs::read_to_string(c).ok()?, std::fs::read_to_string(r).ok()?);
+    (!c.trim().is_empty() && !r.trim().is_empty()).then(|| (c.trim().to_owned(), r.trim().to_owned()))
+}
+pub fn valid_client_id(s: &str) -> bool {
+    // 32 caracteres hexadecimais, como os do painel do Spotify.
+    s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
 fn refresh_path() -> std::path::PathBuf {
     crate::log::data_dir().join("spotify").join("refresh_token")
 }
@@ -154,6 +188,13 @@ fn unix() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+fn limit_message(wait: u64) -> String {
+    if web_client().is_some() {
+        format!("Limite do Spotify. Tente de novo em {wait} s.")
+    } else {
+        format!("Limite do Spotify. Tente de novo em {wait} s. Para não depender da cota compartilhada, use seu próprio Client ID em Ajustes > Avançado.")
+    }
 }
 fn error(e: ureq::Error) -> String {
     match e {
@@ -174,7 +215,7 @@ fn error(e: ureq::Error) -> String {
                 .clamp(1, 3600);
             RETRY_AT.store(unix() + wait, std::sync::atomic::Ordering::Relaxed);
             crate::log::line(&format!("spotify: 429, aguardar {wait} s"));
-            return format!("Limite do Spotify. Tente de novo em {wait} s.");
+            return limit_message(wait);
         }
         ureq::Error::Status(code, _) => {
             return format!("Spotify {code}. Confira a conta, o app e a faixa selecionada.")
@@ -395,6 +436,26 @@ impl Session {
         None
     }
     fn refresh(&mut self) -> R<()> {
+        // Com Client ID próprio, a Web API usa a cota do app do usuário.
+        if let Some((id, rt)) = web_client() {
+            return match OAuthClientBuilder::new(&id, WEB_REDIRECT, WEB_SCOPES.to_vec())
+                .build()
+                .and_then(|c| c.refresh_token(&rt))
+            {
+                Ok(t) => {
+                    self.access = t.access_token;
+                    self.expiry = t.expires_at.checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+                    if !t.refresh_token.is_empty() {
+                        let _ = std::fs::write(web_paths().1, &t.refresh_token);
+                    }
+                    Ok(())
+                }
+                Err(e) => {
+                    crate::log::line(&format!("token próprio: renovação falhou: {e}"));
+                    Err("O acesso do seu Client ID expirou. Conecte de novo em Ajustes > Avançado.".into())
+                }
+            };
+        }
         // O refresh token do login renova o token da Web API sem depender da sessão.
         if let Some(rt) = std::fs::read_to_string(refresh_path()).ok().filter(|t| !t.trim().is_empty()) {
             let client = SessionConfig::default().client_id;
@@ -527,6 +588,39 @@ impl Session {
                 return Ok(Reply::Videos(key, videos));
             }
             Lyrics(key, t) => return Ok(Reply::Lyrics(key, self.spotify_lyrics(&t))),
+            WebLogin(id) => {
+                crate::log::line("client id próprio: aguardando o navegador");
+                let t = OAuthClientBuilder::new(&id, WEB_REDIRECT, WEB_SCOPES.to_vec())
+                    .open_in_browser()
+                    .with_custom_message("Client ID conectado. Volte ao Fastify e feche esta aba.")
+                    .build()
+                    .map_err(|_| "Não foi possível iniciar o login. Feche outro programa que use a porta 8989.")?
+                    .get_access_token()
+                    .map_err(|e| {
+                        crate::log::line(&format!("client id próprio: {e}"));
+                        format!("Login recusado. Confira o Client ID e se o app tem o endereço {WEB_REDIRECT} em Redirect URIs.")
+                    })?;
+                let (c, r) = web_paths();
+                if let Some(dir) = c.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                std::fs::write(c, id.trim()).map_err(|e| e.to_string())?;
+                std::fs::write(r, &t.refresh_token).map_err(|e| e.to_string())?;
+                self.access = t.access_token;
+                self.expiry = t.expires_at.checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+                self.cache.clear();
+                RETRY_AT.store(0, std::sync::atomic::Ordering::Relaxed);
+                return Ok(Reply::WebConnected);
+            }
+            WebLogout => {
+                let (c, r) = web_paths();
+                let _ = std::fs::remove_file(c);
+                let _ = std::fs::remove_file(r);
+                self.access.clear();
+                self.cache.clear();
+                RETRY_AT.store(0, std::sync::atomic::Ordering::Relaxed);
+                return Ok(Reply::WebRemoved);
+            }
             Login => return Ok(Reply::Connected(self.connect(false)?)),
             Resume => return Ok(Reply::Connected(self.connect(true)?)),
             Logout => {
@@ -545,7 +639,7 @@ impl Session {
         }
         let wait = RETRY_AT.load(std::sync::atomic::Ordering::Relaxed).saturating_sub(unix());
         if wait > 0 {
-            return Err(format!("Limite do Spotify. Tente de novo em {wait} s."));
+            return Err(limit_message(wait));
         }
         if self.access.is_empty() || Instant::now() >= self.expiry {
             self.refresh()?
@@ -668,5 +762,14 @@ impl Session {
             }
             _ => unreachable!(),
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn client_id() {
+        assert!(super::valid_client_id("0123456789abcdef0123456789ABCDEF"));
+        assert!(!super::valid_client_id("curto"));
+        assert!(!super::valid_client_id("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"));
     }
 }

@@ -1,10 +1,11 @@
-### Fastify 1.3.2 • Rust para Windows x64
+### Fastify 1.4 • Rust para Windows x64
 
 Baixe **Fastify.exe**. Interface egui nativa, áudio local por Rodio e biblioteca SQLite. O WebView2 deixou de ser necessário. Arraste arquivos MP3, WAV, FLAC ou OGG ou selecione uma das demonstrações.
 
 **Mudanças de compatibilidade**
 
 - O Spotify agora toca neste computador. O Fastify se registra como dispositivo Spotify Connect (librespot) e o login é o normal da conta Premium no navegador, sem Client ID.
+- Opção avançada: Client ID próprio em Ajustes, para Busca, Álbuns, Artistas, Podcasts e Fila usarem a cota do seu app do Spotify em vez da compartilhada.
 - Corrige o fechamento ao tocar links do YouTube: o áudio vem em MP4 fragmentado, agora convertido para AAC antes de tocar, e formatos que o player não entende viram uma mensagem de erro em vez de fechar o app.
 - Playlists, Curtidas, faixas de playlists e álbuns, tocar, pausar, próxima e anterior, e o que está tocando agora usam a conexão interna do Spotify (a mesma dos apps oficiais), sem a cota compartilhada da API. Busca, Álbuns, Artistas, Podcasts, Fila e adicionar a playlists ainda usam a API pública e podem mostrar o aviso de limite.
 - Menos pedidos à API do Spotify: listas ficam em cache por 2 minutos, aparelhos e playlists só são consultados quando necessário, e o Retry-After do limite (429) é respeitado, com a contagem regressiva na tela. O Fastify usa o Client ID público do librespot, cuja cota é compartilhada com outros apps.

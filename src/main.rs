@@ -119,6 +119,8 @@ struct App {
     my_playlists: Vec<Track>,
     content_cover: String,
     accent: [u8; 3],
+    client_id: String,
+    web_on: bool,
     vis: Vec<f32>,
     vis_wave: bool,
     tray: bool,
@@ -190,6 +192,8 @@ impl App {
             my_playlists: vec![],
             content_cover: String::new(),
             accent: [0x7a, 0xe3, 0xca],
+            client_id: String::new(),
+            web_on: spotify::web_client().is_some(),
             vis: vec![],
             vis_wave: false,
             tray: false,
@@ -223,6 +227,7 @@ impl App {
                 s.send(Job::Resume)
             }
         }
+        s.client_id = s.db.pref("client_id");
         s.tray = s.db.pref("tray") == "1";
         s.autostart = s.db.pref("autostart") == "1";
         s.navigate(HOME, 0);
@@ -619,6 +624,15 @@ impl App {
                 }
                 Ok(Reply::List(PLAYLISTS_KEY, tracks, _)) => self.my_playlists = tracks,
                 Ok(Reply::Silent) => self.status.clear(),
+                Ok(Reply::WebConnected) => {
+                    self.busy = false;
+                    self.web_on = true;
+                    self.status = "Client ID conectado. Busca, álbuns, artistas e fila usam a cota do seu app.".into()
+                }
+                Ok(Reply::WebRemoved) => {
+                    self.web_on = false;
+                    self.status = "Client ID removido.".into()
+                }
                 Ok(Reply::Queued) => self.status = "Adicionada à fila.".into(),
                 Ok(Reply::AddedToPlaylist) => self.status = "Adicionada à playlist.".into(),
                 Ok(Reply::List(k, mut tracks, next)) => {

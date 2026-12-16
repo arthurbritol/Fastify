@@ -46,6 +46,16 @@ Depois de entrar, a barra lateral mostra Playlists, Álbuns, Artistas, Podcasts,
 
 Sem um Client ID próprio, o Fastify usa o Client ID público do librespot, cuja cota da API é dividida com outros apps e costuma estar esgotada. Por isso o que importa para ouvir música não depende dela: **Playlists, Curtidas, faixas de playlists e álbuns, tocar, pausar, próxima, anterior e o que está tocando** usam a conexão interna do Spotify. **Busca, Álbuns salvos, Artistas, Podcasts, Fila e adicionar a playlists** ainda usam a API pública e podem mostrar "Limite do Spotify. Tente de novo em N s".
 
+## Client ID próprio (opcional)
+
+Em **Ajustes > Avançado** dá para usar o seu próprio app do Spotify na API pública, o que tira Busca, Álbuns, Artistas, Podcasts e Fila da cota compartilhada:
+
+1. Abra o [painel de desenvolvedor](https://developer.spotify.com/dashboard), clique em **Create app** e marque **Web API**.
+2. Em **Redirect URIs**, cadastre exatamente `http://127.0.0.1:8989/login`.
+3. Cole o Client ID (nunca o Client Secret) em **Ajustes > Avançado** e clique em **Conectar**. Aprove no navegador.
+
+O Client ID e o token de renovação ficam em `%LOCALAPPDATA%\Fastify\spotify`. **Remover** apaga ambos. O login de reprodução continua o mesmo, sem Client ID. Um app em modo de desenvolvimento atende poucas contas e o Spotify limita o que ele pode ler, como playlists do próprio Spotify, mas as playlists continuam abrindo pela conexão interna.
+
 ## Letras
 
 A aba **Letras** busca a letra da faixa que está tocando. Para faixas do Spotify ele tenta primeiro a transcrição do próprio Spotify e depois o [LRCLIB](https://lrclib.net). Arquivos locais e links usam o LRCLIB, pelo artista e título.
